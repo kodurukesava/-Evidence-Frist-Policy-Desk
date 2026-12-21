@@ -162,3 +162,103 @@ def test_invalid_claim_input_raises_value_error():
             claims=["Invalid claim"],
             retrieved_evidence=[],
         )
+def test_opposite_negation_does_not_support_claim():
+    claims = [
+        {
+            "claim": "Employees may work remotely on Fridays.",
+            "citations": ["DOC-1-SEG-1"],
+        }
+    ]
+
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Employees may not work remotely on Fridays.",
+        )
+    ]
+
+    result = validate_claim_evidence(claims, evidence)
+
+    assert result["is_fully_supported"] is False
+    assert result["results"][0]["is_supported"] is False
+def test_opposite_obligation_does_not_support_claim():
+    claims = [
+        {
+            "claim": "Employees must submit reports.",
+            "citations": ["DOC-1-SEG-1"],
+        }
+    ]
+
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Employees must not submit reports.",
+        )
+    ]
+
+    result = validate_claim_evidence(claims, evidence)
+
+    assert result["is_fully_supported"] is False
+    assert result["results"][0]["polarity_conflict"] is True
+
+
+def test_negative_claim_is_not_supported_by_positive_permission():
+    claims = [
+        {
+            "claim": "Employees may not work remotely on Fridays.",
+            "citations": ["DOC-1-SEG-1"],
+        }
+    ]
+
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Employees may work remotely on Fridays.",
+        )
+    ]
+
+    result = validate_claim_evidence(claims, evidence)
+
+    assert result["is_fully_supported"] is False
+    assert result["results"][0]["polarity_conflict"] is True
+
+
+def test_neutral_claim_does_not_trigger_polarity_conflict():
+    claims = [
+        {
+            "claim": "The office is located in Chennai.",
+            "citations": ["DOC-1-SEG-1"],
+        }
+    ]
+
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "The office is located in Chennai.",
+        )
+    ]
+
+    result = validate_claim_evidence(claims, evidence)
+
+    assert result["is_fully_supported"] is True
+    assert result["results"][0]["polarity_conflict"] is False
+def test_shared_keywords_without_matching_fact_are_not_enough():
+    claims = [
+        {
+            "claim": "Employees may work remotely on Fridays.",
+            "citations": ["DOC-1-SEG-1"],
+        }
+    ]
+
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Employees may discuss remote work policies "
+            "during Friday meetings.",
+        )
+    ]
+
+    result = validate_claim_evidence(claims, evidence)
+
+    assert result["is_fully_supported"] is False
+    assert result["results"][0]["is_supported"] is False

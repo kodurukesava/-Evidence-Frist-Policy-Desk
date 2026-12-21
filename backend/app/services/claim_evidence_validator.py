@@ -1,10 +1,11 @@
 import re
 
+from backend.app.services.conflict_detector import detect_polarity
+
 
 STOP_WORDS = {
     "the", "a", "an", "is", "are", "was", "were",
     "to", "of", "in", "on", "for", "and", "or",
-    "must", "should", "can", "could", "would",
     "be", "do", "does", "did", "has", "have",
 }
 
@@ -18,6 +19,38 @@ def normalize(text: str) -> set[str]:
     }
 
 
+def has_polarity_conflict(
+    claim: str,
+    cited_evidence: list[dict],
+) -> bool:
+    """
+    Detect explicit opposing permission or obligation polarity.
+
+    This is rule-based screening, not semantic entailment.
+    """
+
+    claim_category, claim_polarity = detect_polarity(claim)
+
+    if claim_category is None or claim_polarity is None:
+        return False
+
+    for evidence in cited_evidence:
+        content = evidence.get("content", "")
+
+        evidence_category, evidence_polarity = detect_polarity(
+            content
+        )
+
+        if (
+            evidence_category == claim_category
+            and evidence_polarity is not None
+            and evidence_polarity != claim_polarity
+        ):
+            return True
+
+    return False
+
+
 def validate_claim_evidence(
     claims: list[dict],
     retrieved_evidence: list[dict],
@@ -26,8 +59,8 @@ def validate_claim_evidence(
     Validate each claim against only the evidence passages
     cited by that claim.
 
-    This is a lexical overlap check, not a semantic
-    entailment or contradiction guarantee.
+    Uses lexical overlap and rule-based polarity screening.
+    This is not a semantic entailment guarantee.
     """
 
     if not isinstance(claims, list):
@@ -72,12 +105,14 @@ def validate_claim_evidence(
         ]
 
         claim_terms = normalize(claim)
+
         cited_evidence = [
             evidence_by_id[citation]
             for citation in valid_citations
         ]
 
         evidence_terms = set()
+
         for evidence in cited_evidence:
             evidence_terms.update(
                 normalize(evidence.get("content", ""))
@@ -90,11 +125,17 @@ def validate_claim_evidence(
             if claim_terms else 0
         )
 
+        polarity_conflict = has_polarity_conflict(
+            claim,
+            cited_evidence,
+        )
+
         is_supported = (
             bool(claim_terms)
             and bool(valid_citations)
             and not invalid_citations
-            and support_ratio >= 0.6
+            and not polarity_conflict
+            and support_ratio > 0.6
         )
 
         results.append({
@@ -103,6 +144,7 @@ def validate_claim_evidence(
             "valid_citations": valid_citations,
             "invalid_citations": invalid_citations,
             "support_ratio": round(support_ratio, 4),
+            "polarity_conflict": polarity_conflict,
             "is_supported": is_supported,
         })
 
