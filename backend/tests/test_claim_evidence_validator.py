@@ -456,3 +456,148 @@ def test_semantic_similarity_below_threshold_is_not_supported(monkeypatch):
     assert result["is_fully_supported"] is False
     assert result["results"][0]["semantic_supported"] is False
     assert result["results"][0]["is_supported"] is False
+# Day 36: Adversarial factual consistency tests
+
+
+def test_numeric_mismatch_rejects_high_similarity_claim(monkeypatch):
+    from backend.app.services import claim_evidence_validator as validator
+
+    monkeypatch.setattr(
+        validator,
+        "generate_embeddings",
+        lambda texts: [[1.0, 0.0] for _ in texts],
+    )
+
+    monkeypatch.setattr(
+        validator,
+        "cosine_similarity",
+        lambda first, second: 0.90,
+    )
+
+    claims = [
+        {
+            "claim": "Employees may carry forward 15 leave days.",
+            "citations": ["DOC-1-SEG-1"],
+        }
+    ]
+
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Employees may carry forward 10 leave days.",
+        )
+    ]
+
+    result = validate_claim_evidence(claims, evidence)
+
+    assert result["is_fully_supported"] is False
+    assert result["results"][0]["is_supported"] is False
+
+
+def test_date_mismatch_rejects_high_similarity_claim(monkeypatch):
+    from backend.app.services import claim_evidence_validator as validator
+
+    monkeypatch.setattr(
+        validator,
+        "generate_embeddings",
+        lambda texts: [[1.0, 0.0] for _ in texts],
+    )
+
+    monkeypatch.setattr(
+        validator,
+        "cosine_similarity",
+        lambda first, second: 0.90,
+    )
+
+    claims = [
+        {
+            "claim": "Applications close on 30 June 2026.",
+            "citations": ["DOC-1-SEG-1"],
+        }
+    ]
+
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Applications close on 31 July 2026.",
+        )
+    ]
+
+    result = validate_claim_evidence(claims, evidence)
+
+    assert result["is_fully_supported"] is False
+    assert result["results"][0]["is_supported"] is False
+
+
+def test_percentage_mismatch_rejects_high_similarity_claim(monkeypatch):
+    from backend.app.services import claim_evidence_validator as validator
+
+    monkeypatch.setattr(
+        validator,
+        "generate_embeddings",
+        lambda texts: [[1.0, 0.0] for _ in texts],
+    )
+
+    monkeypatch.setattr(
+        validator,
+        "cosine_similarity",
+        lambda first, second: 0.90,
+    )
+
+    claims = [
+        {
+            "claim": "Employees receive an 80 percent reimbursement.",
+            "citations": ["DOC-1-SEG-1"],
+        }
+    ]
+
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Employees receive a 90 percent reimbursement.",
+        )
+    ]
+
+    result = validate_claim_evidence(claims, evidence)
+
+    assert result["is_fully_supported"] is False
+    assert result["results"][0]["is_supported"] is False
+
+
+def test_conflicting_cited_passage_blocks_claim(monkeypatch):
+    from backend.app.services import claim_evidence_validator as validator
+
+    monkeypatch.setattr(
+        validator,
+        "generate_embeddings",
+        lambda texts: [[1.0, 0.0] for _ in texts],
+    )
+
+    monkeypatch.setattr(
+        validator,
+        "cosine_similarity",
+        lambda first, second: 0.90,
+    )
+
+    claims = [
+        {
+            "claim": "Employees may carry forward 15 leave days.",
+            "citations": ["DOC-1-SEG-1", "DOC-2-SEG-1"],
+        }
+    ]
+
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Employees may carry forward 15 leave days.",
+        ),
+        make_evidence(
+            "DOC-2-SEG-1",
+            "Employees may carry forward 10 leave days.",
+        ),
+    ]
+
+    result = validate_claim_evidence(claims, evidence)
+
+    assert result["is_fully_supported"] is False
+    assert result["results"][0]["is_supported"] is False
