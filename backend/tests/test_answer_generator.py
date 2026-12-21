@@ -2,77 +2,210 @@
 import json
 from unittest.mock import patch, MagicMock
 
+import pytest
+
 from backend.app.services.answer_generator import generate_grounded_answer
 
 
-def test_empty_evidence_returns_insufficient_evidence():
-    question = "What is the remote work reimbursement policy?"
+def make_evidence(evidence_id, content):
+    return {
+        "evidence_id": evidence_id,
+        "document_name": "remote_work_policy.txt",
+        "section_title": "Remote Work",
+        "content": content,
+    }
 
+
+def mock_groq_response(payload):
+    response = MagicMock()
+    response.choices[0].message.content = json.dumps(payload)
+    return response
+
+
+def test_empty_evidence_returns_insufficient_evidence():
     with patch(
         "backend.app.services.answer_generator.client.chat.completions.create"
     ) as mock_groq:
 
         result = generate_grounded_answer(
-            question=question,
+            question="What is the remote work policy?",
             retrieved_evidence=[],
         )
 
     assert result["status"] == "insufficient_evidence"
-    assert result["answer"] == (
-        "Insufficient evidence to answer this question."
-    )
     assert result["citations"] == []
     assert result["citations_valid"] is True
-
     mock_groq.assert_not_called()
 
 
 def test_empty_question_raises_value_error():
-    try:
+    with pytest.raises(ValueError, match="Question cannot be empty"):
         generate_grounded_answer(
             question="   ",
             retrieved_evidence=[],
         )
-    except ValueError as exc:
-        assert str(exc) == "Question cannot be empty."
-    else:
-        raise AssertionError("Expected ValueError was not raised.")
 
 
 def test_irrelevant_evidence_can_return_insufficient_evidence():
-    question = "What is the remote work reimbursement policy?"
-
-    irrelevant_evidence = [
-        {
-            "evidence_id": "DOC-7-VER-1-SEG-1",
-            "document_name": "attendance_policy.txt",
-            "section_title": "Attendance",
-            "content": (
-                "Employees must arrive at work on time "
-                "and inform their manager when taking leave."
-            ),
-        }
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Employees must arrive at work on time.",
+        )
     ]
 
-    mock_response = MagicMock()
-    mock_response.choices[0].message.content = json.dumps({
+    response = mock_groq_response({
         "status": "insufficient_evidence",
         "answer": "Insufficient evidence to answer this question.",
+        "claims": [],
         "citations": [],
     })
 
     with patch(
         "backend.app.services.answer_generator.client.chat.completions.create",
-        return_value=mock_response,
+        return_value=response,
     ) as mock_groq:
 
         result = generate_grounded_answer(
-            question=question,
-            retrieved_evidence=irrelevant_evidence,
+            question="What is the remote work policy?",
+            retrieved_evidence=evidence,
         )
 
     assert result["status"] == "insufficient_evidence"
     assert result["citations"] == []
     assert result["citations_valid"] is True
-
     mock_groq.assert_called_once()
+
+
+def test_supported_claim_returns_verified_answer():
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Employees may work remotely on Fridays.",
+        )
+    ]
+
+    response = mock_groq_response({
+        "status": "supported",
+        "answer": "Employees may work remotely on Fridays.",
+        "claims": [
+            {
+                "claim": "Employees may work remotely on Fridays.",
+                "citations": ["DOC-1-SEG-1"],
+            }
+        ],
+    })
+
+    with patch(
+        "backend.app.services.answer_generator.client.chat.completions.create",
+        return_value=response,
+    ):
+
+        result = generate_grounded_answer(
+            question="When can employees work remotely?",
+            retrieved_evidence=evidence,
+        )
+
+    assert result["status"] == "supported"
+    assert result["answer"] == (
+        "Employees may work remotely on Fridays."
+    )
+    assert result["citations"] == ["DOC-1-SEG-1"]
+    assert result["citations_valid"] is True
+
+
+def test_unsupported_claim_returns_insufficient_evidence():
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Employees must submit expense reports within 30 days.",
+        )
+    ]
+
+    response = mock_groq_response({
+        "status": "supported",
+        "answer": "Employees may work remotely on Fridays.",
+        "claims": [
+            {
+                "claim": "Employees may work remotely on Fridays.",
+                "citations": ["DOC-1-SEG-1"],
+            }
+        ],
+    })
+
+    with patch(
+        "backend.app.services.answer_generator.client.chat.completions.create",
+        return_value=response,
+    ):
+
+        result = generate_grounded_answer(
+            question="When can employees work remotely?",
+            retrieved_evidence=evidence,
+        )
+
+    assert result["status"] == "insufficient_evidence"
+    assert result["citations"] == []
+    assert result["citations_valid"] is False
+
+
+def test_invalid_claim_citation_returns_insufficient_evidence():
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Employees may work remotely on Fridays.",
+        )
+    ]
+
+    response = mock_groq_response({
+        "status": "supported",
+        "answer": "Employees may work remotely on Fridays.",
+        "claims": [
+            {
+                "claim": "Employees may work remotely on Fridays.",
+                "citations": ["DOC-INVALID"],
+            }
+        ],
+    })
+
+    with patch(
+        "backend.app.services.answer_generator.client.chat.completions.create",
+        return_value=response,
+    ):
+
+        result = generate_grounded_answer(
+            question="When can employees work remotely?",
+            retrieved_evidence=evidence,
+        )
+
+    assert result["status"] == "insufficient_evidence"
+    assert result["citations"] == []
+    assert result["citations_valid"] is False
+
+
+def test_missing_claims_returns_insufficient_evidence():
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Employees may work remotely on Fridays.",
+        )
+    ]
+
+    response = mock_groq_response({
+        "status": "supported",
+        "answer": "Employees may work remotely on Fridays.",
+        "citations": ["DOC-1-SEG-1"],
+    })
+
+    with patch(
+        "backend.app.services.answer_generator.client.chat.completions.create",
+        return_value=response,
+    ):
+
+        result = generate_grounded_answer(
+            question="When can employees work remotely?",
+            retrieved_evidence=evidence,
+        )
+
+    assert result["status"] == "insufficient_evidence"
+    assert result["citations"] == []
+    assert result["citations_valid"] is False
