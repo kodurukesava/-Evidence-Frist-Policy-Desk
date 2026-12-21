@@ -8,6 +8,9 @@ from backend.app.services.citation_validator import validate_citations
 from backend.app.services.claim_evidence_validator import (
     validate_claim_evidence,
 )
+from backend.app.services.claim_conflict_validator import (
+    validate_claim_conflicts,
+)
 
 
 client = Groq(api_key=GROQ_API_KEY)
@@ -68,11 +71,11 @@ def generate_grounded_answer(
     """
     Generate an evidence-grounded answer.
 
-    Each factual claim is checked against only its cited
-    evidence passages before the answer is returned.
+    Each factual claim is checked against its cited evidence
+    for lexical support and potential policy conflicts.
 
-    Claim validation uses lexical overlap, not semantic
-    entailment or contradiction detection.
+    These checks are rule-based and do not guarantee
+    semantic entailment or contradiction detection.
     """
 
     if not question or not question.strip():
@@ -162,7 +165,7 @@ def generate_grounded_answer(
             "citations_valid": False,
         }
 
-    # Validate every claim against only its own cited evidence.
+    # Step 1: Validate every claim against its own cited evidence.
     claim_validation = validate_claim_evidence(
         claims=claims,
         retrieved_evidence=retrieved_evidence,
@@ -180,7 +183,25 @@ def generate_grounded_answer(
             "citations_valid": False,
         }
 
-    # Derive final citations from the validated claims.
+    # Step 2: Check for potential conflicts among each claim's citations.
+    conflict_validation = validate_claim_conflicts(
+        claims=claims,
+        retrieved_evidence=retrieved_evidence,
+    )
+
+    if not conflict_validation["is_conflict_free"]:
+        return {
+            "status": "insufficient_evidence",
+            "answer": (
+                "Potential conflicts were detected among the cited "
+                "evidence passages. Insufficient evidence to provide "
+                "a verified answer."
+            ),
+            "citations": [],
+            "citations_valid": False,
+        }
+
+    # Step 3: Derive final citations from the validated claims.
     claim_citations = list(dict.fromkeys(
         citation
         for claim in claims
@@ -203,7 +224,7 @@ def generate_grounded_answer(
             "citations_valid": False,
         }
 
-    # Build the final answer only from individually validated claims.
+    # Step 4: Build the final answer only from validated claims.
     verified_answer = " ".join(
         claim["claim"].strip()
         for claim in claims
