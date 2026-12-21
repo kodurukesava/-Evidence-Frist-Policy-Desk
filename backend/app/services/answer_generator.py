@@ -64,6 +64,21 @@ For insufficient evidence, use:
 """
 
 
+def insufficient_evidence_response(
+    citations_valid=False,
+):
+    """Return a safe response when generated output cannot be verified."""
+
+    return {
+        "status": "insufficient_evidence",
+        "answer": (
+            "Insufficient evidence to provide a verified answer."
+        ),
+        "citations": [],
+        "citations_valid": citations_valid,
+    }
+
+
 def generate_grounded_answer(
     question: str,
     retrieved_evidence: list[dict],
@@ -73,6 +88,8 @@ def generate_grounded_answer(
 
     Each factual claim is checked against its cited evidence
     for lexical support and potential policy conflicts.
+
+    Malformed model responses are rejected safely.
 
     These checks are rule-based and do not guarantee
     semantic entailment or contradiction detection.
@@ -104,6 +121,7 @@ def generate_grounded_answer(
         "evidence_passages": evidence_payload,
     }
 
+    # Step 1: Request a structured answer from Groq.
     response = client.chat.completions.create(
         model=GROQ_MODEL,
         messages=[
@@ -124,31 +142,36 @@ def generate_grounded_answer(
         response_format={"type": "json_object"},
     )
 
-    response_text = response.choices[0].message.content
+    # Step 2: Safely extract the generated response.
+    try:
+        response_text = response.choices[0].message.content
+    except (AttributeError, IndexError, TypeError):
+        return insufficient_evidence_response()
 
-    if not response_text:
-        raise RuntimeError("Groq returned an empty response.")
+    if not isinstance(response_text, str) or not response_text.strip():
+        return insufficient_evidence_response()
 
+    # Step 3: Parse JSON safely.
     try:
         generated = json.loads(response_text)
-    except json.JSONDecodeError as exc:
-        raise RuntimeError(
-            "Groq returned an invalid JSON response."
-        ) from exc
+    except (json.JSONDecodeError, TypeError):
+        return insufficient_evidence_response()
 
     if not isinstance(generated, dict):
-        raise RuntimeError("Groq returned an invalid response.")
+        return insufficient_evidence_response()
 
+    # Step 4: Validate the response structure.
     status = generated.get("status")
     answer = generated.get("answer")
     claims = generated.get("claims")
 
     if status not in {"supported", "insufficient_evidence"}:
-        raise RuntimeError("Groq returned an invalid answer status.")
+        return insufficient_evidence_response()
 
     if not isinstance(answer, str) or not answer.strip():
-        raise RuntimeError("Groq returned an invalid answer.")
+        return insufficient_evidence_response()
 
+    # A valid insufficient-evidence response needs no citations.
     if status == "insufficient_evidence":
         return {
             "status": "insufficient_evidence",
@@ -157,51 +180,49 @@ def generate_grounded_answer(
             "citations_valid": True,
         }
 
+    # Step 5: Validate the claims collection.
     if not isinstance(claims, list) or not claims:
-        return {
-            "status": "insufficient_evidence",
-            "answer": "Insufficient evidence to provide a verified answer.",
-            "citations": [],
-            "citations_valid": False,
-        }
+        return insufficient_evidence_response()
 
-    # Step 1: Validate every claim against its own cited evidence.
+    # Reject malformed claims before passing them to validators.
+    for claim in claims:
+        if not isinstance(claim, dict):
+            return insufficient_evidence_response()
+
+        claim_text = claim.get("claim")
+        citations = claim.get("citations")
+
+        if not isinstance(claim_text, str) or not claim_text.strip():
+            return insufficient_evidence_response()
+
+        if not isinstance(citations, list):
+            return insufficient_evidence_response()
+
+        if not all(
+            isinstance(citation, str) and citation.strip()
+            for citation in citations
+        ):
+            return insufficient_evidence_response()
+
+    # Step 6: Validate every claim against its own cited evidence.
     claim_validation = validate_claim_evidence(
         claims=claims,
         retrieved_evidence=retrieved_evidence,
     )
 
     if not claim_validation["is_fully_supported"]:
-        return {
-            "status": "insufficient_evidence",
-            "answer": (
-                "One or more generated claims could not be "
-                "verified against their cited evidence. "
-                "Insufficient evidence to provide a verified answer."
-            ),
-            "citations": [],
-            "citations_valid": False,
-        }
+        return insufficient_evidence_response()
 
-    # Step 2: Check for potential conflicts among each claim's citations.
+    # Step 7: Check for potential conflicts among cited evidence.
     conflict_validation = validate_claim_conflicts(
         claims=claims,
         retrieved_evidence=retrieved_evidence,
     )
 
     if not conflict_validation["is_conflict_free"]:
-        return {
-            "status": "insufficient_evidence",
-            "answer": (
-                "Potential conflicts were detected among the cited "
-                "evidence passages. Insufficient evidence to provide "
-                "a verified answer."
-            ),
-            "citations": [],
-            "citations_valid": False,
-        }
+        return insufficient_evidence_response()
 
-    # Step 3: Derive final citations from the validated claims.
+    # Step 8: Derive citations from validated claims.
     claim_citations = list(dict.fromkeys(
         citation
         for claim in claims
@@ -214,17 +235,9 @@ def generate_grounded_answer(
     )
 
     if not citation_validation["is_valid"]:
-        return {
-            "status": "insufficient_evidence",
-            "answer": (
-                "Invalid citations were detected. "
-                "Insufficient evidence to provide a verified answer."
-            ),
-            "citations": [],
-            "citations_valid": False,
-        }
+        return insufficient_evidence_response()
 
-    # Step 4: Build the final answer only from validated claims.
+    # Step 9: Build the final answer only from validated claims.
     verified_answer = " ".join(
         claim["claim"].strip()
         for claim in claims
