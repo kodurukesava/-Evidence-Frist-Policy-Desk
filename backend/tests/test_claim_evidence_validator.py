@@ -162,6 +162,8 @@ def test_invalid_claim_input_raises_value_error():
             claims=["Invalid claim"],
             retrieved_evidence=[],
         )
+
+
 def test_opposite_negation_does_not_support_claim():
     claims = [
         {
@@ -181,6 +183,8 @@ def test_opposite_negation_does_not_support_claim():
 
     assert result["is_fully_supported"] is False
     assert result["results"][0]["is_supported"] is False
+
+
 def test_opposite_obligation_does_not_support_claim():
     claims = [
         {
@@ -242,6 +246,8 @@ def test_neutral_claim_does_not_trigger_polarity_conflict():
 
     assert result["is_fully_supported"] is True
     assert result["results"][0]["polarity_conflict"] is False
+
+
 def test_shared_keywords_without_matching_fact_are_not_enough():
     claims = [
         {
@@ -261,4 +267,192 @@ def test_shared_keywords_without_matching_fact_are_not_enough():
     result = validate_claim_evidence(claims, evidence)
 
     assert result["is_fully_supported"] is False
+    assert result["results"][0]["is_supported"] is False
+
+
+# Day 35: Semantic verification tests
+
+
+def test_semantic_paraphrase_can_support_claim(monkeypatch):
+    from backend.app.services import claim_evidence_validator as validator
+
+    monkeypatch.setattr(
+        validator,
+        "generate_embeddings",
+        lambda texts: [[1.0, 0.0] for _ in texts],
+    )
+
+    monkeypatch.setattr(
+        validator,
+        "cosine_similarity",
+        lambda first, second: 0.75,
+    )
+
+    claims = [
+        {
+            "claim": "Staff are permitted to work from home every Friday.",
+            "citations": ["DOC-1-SEG-1"],
+        }
+    ]
+
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Remote work is allowed on Fridays for employees.",
+        )
+    ]
+
+    result = validate_claim_evidence(claims, evidence)
+
+    assert result["is_fully_supported"] is True
+    assert result["results"][0]["semantic_supported"] is True
+    assert result["results"][0]["is_supported"] is True
+
+
+def test_low_semantic_similarity_does_not_approve_claim(monkeypatch):
+    from backend.app.services import claim_evidence_validator as validator
+
+    monkeypatch.setattr(
+        validator,
+        "generate_embeddings",
+        lambda texts: [[1.0, 0.0] for _ in texts],
+    )
+
+    monkeypatch.setattr(
+        validator,
+        "cosine_similarity",
+        lambda first, second: 0.50,
+    )
+
+    claims = [
+        {
+            "claim": "Employees may work remotely on Fridays.",
+            "citations": ["DOC-1-SEG-1"],
+        }
+    ]
+
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Employees must submit expense reports.",
+        )
+    ]
+
+    result = validate_claim_evidence(claims, evidence)
+
+    assert result["is_fully_supported"] is False
+    assert result["results"][0]["semantic_supported"] is False
+    assert result["results"][0]["is_supported"] is False
+
+
+def test_embedding_failure_rejects_claim(monkeypatch):
+    from backend.app.services import claim_evidence_validator as validator
+
+    def failing_embeddings(texts):
+        raise RuntimeError("Embedding service unavailable")
+
+    monkeypatch.setattr(
+        validator,
+        "generate_embeddings",
+        failing_embeddings,
+    )
+
+    claims = [
+        {
+            "claim": "Employees may work remotely on Fridays.",
+            "citations": ["DOC-1-SEG-1"],
+        }
+    ]
+
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Employees may work remotely on Fridays.",
+        )
+    ]
+
+    result = validate_claim_evidence(claims, evidence)
+
+    assert result["is_fully_supported"] is False
+    assert result["results"][0]["embedding_error"] is True
+    assert result["results"][0]["is_supported"] is False
+
+
+def test_semantic_scores_are_calculated_per_evidence_passage(monkeypatch):
+    from backend.app.services import claim_evidence_validator as validator
+
+    monkeypatch.setattr(
+        validator,
+        "generate_embeddings",
+        lambda texts: [[1.0, 0.0] for _ in texts],
+    )
+
+    scores = iter([0.72, 0.85])
+
+    monkeypatch.setattr(
+        validator,
+        "cosine_similarity",
+        lambda first, second: next(scores),
+    )
+
+    claims = [
+        {
+            "claim": "Employees may work remotely on Fridays.",
+            "citations": ["DOC-1-SEG-1", "DOC-2-SEG-1"],
+        }
+    ]
+
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Employees may work remotely.",
+        ),
+        make_evidence(
+            "DOC-2-SEG-1",
+            "Remote work is permitted on Fridays.",
+        ),
+    ]
+
+    result = validate_claim_evidence(claims, evidence)
+
+    claim_result = result["results"][0]
+
+    assert result["is_fully_supported"] is True
+    assert claim_result["semantic_scores"] == [0.72, 0.85]
+    assert claim_result["semantic_similarity"] == 0.85
+
+
+def test_semantic_similarity_below_threshold_is_not_supported(monkeypatch):
+    from backend.app.services import claim_evidence_validator as validator
+
+    monkeypatch.setattr(
+        validator,
+        "generate_embeddings",
+        lambda texts: [[1.0, 0.0] for _ in texts],
+    )
+
+    monkeypatch.setattr(
+        validator,
+        "cosine_similarity",
+        lambda first, second: 0.69,
+    )
+
+    claims = [
+        {
+            "claim": "Staff are permitted to work from home every Friday.",
+            "citations": ["DOC-1-SEG-1"],
+        }
+    ]
+
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Remote work is allowed on Fridays for employees.",
+        )
+    ]
+
+    result = validate_claim_evidence(claims, evidence)
+
+    assert result["is_fully_supported"] is False
+    assert result["results"][0]["semantic_supported"] is False
     assert result["results"][0]["is_supported"] is False

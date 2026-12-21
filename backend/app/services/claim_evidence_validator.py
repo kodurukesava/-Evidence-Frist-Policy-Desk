@@ -1,6 +1,9 @@
+
 import re
 
 from backend.app.services.conflict_detector import detect_polarity
+from backend.app.services.embedding_service import generate_embeddings
+from backend.app.services.semantic_search import cosine_similarity
 
 
 STOP_WORDS = {
@@ -8,6 +11,8 @@ STOP_WORDS = {
     "to", "of", "in", "on", "for", "and", "or",
     "be", "do", "does", "did", "has", "have",
 }
+
+SEMANTIC_SIMILARITY_THRESHOLD = 0.70
 
 
 def normalize(text: str) -> set[str]:
@@ -51,16 +56,50 @@ def has_polarity_conflict(
     return False
 
 
+def calculate_semantic_similarity(
+    claim: str,
+    cited_evidence: list[dict],
+) -> list[float]:
+    """
+    Calculate similarity between a claim and each cited passage.
+
+    Each evidence passage is evaluated independently.
+    """
+
+    if not cited_evidence:
+        return []
+
+    evidence_texts = [
+        evidence.get("content", "").strip()
+        for evidence in cited_evidence
+    ]
+
+    if any(not text for text in evidence_texts):
+        raise ValueError("Cited evidence contains empty content.")
+
+    embeddings = generate_embeddings(
+        [claim.strip()] + evidence_texts
+    )
+
+    claim_embedding = embeddings[0]
+
+    return [
+        cosine_similarity(claim_embedding, evidence_embedding)
+        for evidence_embedding in embeddings[1:]
+    ]
+
+
 def validate_claim_evidence(
     claims: list[dict],
     retrieved_evidence: list[dict],
 ):
     """
-    Validate each claim against only the evidence passages
-    cited by that claim.
+    Validate each claim against only its cited evidence.
 
-    Uses lexical overlap and rule-based polarity screening.
-    This is not a semantic entailment guarantee.
+    Uses lexical overlap, semantic similarity and
+    rule-based polarity screening.
+
+    Semantic similarity is not a guarantee of entailment.
     """
 
     if not isinstance(claims, list):
@@ -130,12 +169,42 @@ def validate_claim_evidence(
             cited_evidence,
         )
 
+        semantic_scores = []
+        embedding_error = False
+
+        if cited_evidence:
+            try:
+                semantic_scores = calculate_semantic_similarity(
+                    claim,
+                    cited_evidence,
+                )
+            except Exception:
+                # Fail closed: embedding failures cannot approve claims.
+                embedding_error = True
+
+        max_semantic_similarity = (
+            max(semantic_scores)
+            if semantic_scores else 0.0
+        )
+
+        semantic_supported = (
+            bool(semantic_scores)
+            and max_semantic_similarity
+            >= SEMANTIC_SIMILARITY_THRESHOLD
+        )
+
+        lexical_supported = support_ratio > 0.6
+
         is_supported = (
             bool(claim_terms)
             and bool(valid_citations)
             and not invalid_citations
             and not polarity_conflict
-            and support_ratio > 0.6
+            and not embedding_error
+            and (
+                lexical_supported
+                or semantic_supported
+            )
         )
 
         results.append({
@@ -144,6 +213,16 @@ def validate_claim_evidence(
             "valid_citations": valid_citations,
             "invalid_citations": invalid_citations,
             "support_ratio": round(support_ratio, 4),
+            "semantic_similarity": round(
+                max_semantic_similarity, 4
+            ),
+            "semantic_scores": [
+                round(score, 4)
+                for score in semantic_scores
+            ],
+            "semantic_supported": semantic_supported,
+            "lexical_supported": lexical_supported,
+            "embedding_error": embedding_error,
             "polarity_conflict": polarity_conflict,
             "is_supported": is_supported,
         })
