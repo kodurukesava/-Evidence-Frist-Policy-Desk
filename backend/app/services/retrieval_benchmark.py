@@ -1,10 +1,9 @@
 
 """
-Day 27: Hybrid Retrieval Benchmark Dataset.
+Day 28: Expanded Hybrid Retrieval Benchmark Dataset.
 
-Expected evidence IDs are taken from actual workspace 1 documents.
-Both sides of the leave-policy conflict are treated as relevant
-when the query asks about the carry-forward policy.
+Expected evidence IDs are based on actual workspace 1 documents.
+The dataset includes paraphrased queries and insufficient-evidence cases.
 """
 
 BENCHMARK_WORKSPACE_ID = 1
@@ -38,5 +37,33 @@ RETRIEVAL_BENCHMARK = [
         "expected_evidence_ids": {
             "DOC-11-VER-5-SEG-5"
         },
+    },
+    {
+        "id": "attendance_paraphrase",
+        "query": "What should staff do if they need time off?",
+        "expected_evidence_ids": {
+            "DOC-7-VER-1-SEG-1"
+        },
+    },
+    {
+        "id": "leave_expiry_paraphrase",
+        "query": "What happens to unused vacation days at year end?",
+        "expected_evidence_ids": {
+            "DOC-11-VER-5-SEG-5"
+        },
+    },
+    {
+        "id": "leave_conflict_paraphrase",
+        "query": "Can unused annual leave be saved for the following year?",
+        "expected_evidence_ids": {
+            "DOC-10-VER-4-SEG-4",
+            "DOC-11-VER-5-SEG-5",
+        },
+    },
+    {
+        "id": "unsupported_remote_work",
+        "query": "What is the company's remote work reimbursement policy?",
+        "expected_evidence_ids": set(),
+        "expected_status": "insufficient_evidence",
     },
 ]

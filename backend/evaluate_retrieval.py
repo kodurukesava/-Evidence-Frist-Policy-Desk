@@ -19,32 +19,26 @@ from backend.app.services.retrieval_benchmark import (
 
 K = 5
 
+
 def build_evidence_id(result):
     """Build the canonical evidence ID from a retrieval result."""
-
     return (
         f"DOC-{result['document_id']}"
         f"-VER-{result['version_id']}"
         f"-SEG-{result['segment_id']}"
     )
 
-def evaluate_method(method_name, rankings, relevant_sets):
-    """Calculate average retrieval metrics."""
 
+def evaluate_method(method_name, rankings, relevant_sets):
+    """Calculate average retrieval metrics for supported queries."""
     precision_scores = []
     recall_scores = []
     reciprocal_rank_scores = []
 
     for ranking, relevant in zip(rankings, relevant_sets):
-        precision_scores.append(
-            precision_at_k(ranking, relevant, K)
-        )
-        recall_scores.append(
-            recall_at_k(ranking, relevant, K)
-        )
-        reciprocal_rank_scores.append(
-            reciprocal_rank(ranking, relevant)
-        )
+        precision_scores.append(precision_at_k(ranking, relevant, K))
+        recall_scores.append(recall_at_k(ranking, relevant, K))
+        reciprocal_rank_scores.append(reciprocal_rank(ranking, relevant))
 
     count = len(rankings)
 
@@ -58,6 +52,7 @@ def evaluate_method(method_name, rankings, relevant_sets):
         "mrr": sum(reciprocal_rank_scores) / count,
     }
 
+
 def run_benchmark():
     db = SessionLocal()
 
@@ -68,18 +63,17 @@ def run_benchmark():
     }
 
     relevant_sets = []
+    unsupported_results = []
 
     try:
-        print("\n========== DAY 27 RETRIEVAL BENCHMARK ==========")
+        print("\n========== DAY 28 RETRIEVAL BENCHMARK ==========")
         print(f"Workspace ID: {BENCHMARK_WORKSPACE_ID}")
-        print(f"Queries: {len(RETRIEVAL_BENCHMARK)}")
+        print(f"Total queries: {len(RETRIEVAL_BENCHMARK)}")
         print(f"Evaluation cutoff: {K}")
 
         for benchmark in RETRIEVAL_BENCHMARK:
             query = benchmark["query"]
             relevant = benchmark["expected_evidence_ids"]
-
-            relevant_sets.append(relevant)
 
             print(f"\n\nQuery: {query}")
             print(f"Expected evidence: {sorted(relevant)}")
@@ -107,18 +101,38 @@ def run_benchmark():
 
             result_groups = {
                 "Keyword": [
-                    build_evidence_id(item)
-                    for item in keyword_results
+                    build_evidence_id(item) for item in keyword_results
                 ],
                 "Semantic": [
-                    build_evidence_id(item)
-                    for item in semantic_results
+                    build_evidence_id(item) for item in semantic_results
                 ],
                 "Hybrid": [
-                    item["evidence_id"]
-                    for item in hybrid_results
+                    item["evidence_id"] for item in hybrid_results
                 ],
             }
+
+            if not relevant:
+                print("\nUNSUPPORTED QUERY CHECK")
+                print(
+                    "Expected status:",
+                    benchmark.get(
+                        "expected_status",
+                        "insufficient_evidence",
+                    ),
+                )
+
+                for method_name, ranking in result_groups.items():
+                    unsupported_results.append(
+                        (benchmark["id"], method_name, ranking)
+                    )
+
+                    print(f"\n{method_name}: {len(ranking)} results")
+                    for rank, evidence_id in enumerate(ranking, start=1):
+                        print(f"  {rank}. {evidence_id}")
+
+                continue
+
+            relevant_sets.append(relevant)
 
             for method_name, ranking in result_groups.items():
                 methods[method_name].append(ranking)
@@ -127,7 +141,8 @@ def run_benchmark():
                 for rank, evidence_id in enumerate(ranking, start=1):
                     print(f"  {rank}. {evidence_id}")
 
-        print("\n\n========== AVERAGE RESULTS ==========")
+        print("\n\n========== SUPPORTED QUERY AVERAGES ==========")
+        print(f"Queries included: {len(relevant_sets)}")
 
         for method_name, rankings in methods.items():
             metrics = evaluate_method(
@@ -141,8 +156,23 @@ def run_benchmark():
             print(f"Recall@5:    {metrics['recall_at_5']:.4f}")
             print(f"MRR:         {metrics['mrr']:.4f}")
 
+        print("\n\n========== UNSUPPORTED QUERY SUMMARY ==========")
+
+        for query_id, method_name, ranking in unsupported_results:
+            print(
+                f"{query_id} | {method_name} | "
+                f"Retrieved results: {len(ranking)}"
+            )
+
+        print(
+            "\nNote: Retrieved results do not automatically mean "
+            "the answer is supported. Answer status must be checked "
+            "separately by the answer generator."
+        )
+
     finally:
         db.close()
+
 
 if __name__ == "__main__":
     run_benchmark()
