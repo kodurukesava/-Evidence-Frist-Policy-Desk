@@ -1,3 +1,4 @@
+
 from pydantic import BaseModel
 
 
@@ -17,6 +18,15 @@ class PotentialConflict(BaseModel):
 
     shared_terms: list[str]
     topic_overlap: float
+
+    # Numerical conflict details.
+    value_a: float | None = None
+    value_b: float | None = None
+    unit: str | None = None
+
+    # Date conflict details.
+    date_a: str | None = None
+    date_b: str | None = None
 
 
 class ConflictResponse(BaseModel):
