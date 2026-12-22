@@ -27,6 +27,7 @@ from ..dependencies import (
 
 from ..schemas.document import (
     DocumentResponse,
+    DocumentListResponse,
     DocumentVersionUploadResponse,
     DocumentLifecycleResponse,
 )
@@ -64,6 +65,7 @@ DOCUMENT_STORAGE_DIR = PROJECT_ROOT / "data" / "documents"
 DOCUMENT_STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 
 ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt"}
+
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
 
 
@@ -140,6 +142,11 @@ async def upload_document(
             extension,
         )
 
+        if not extracted_text or not extracted_text.strip():
+            raise ValueError(
+                "Document has no extracted text. Cannot generate segments."
+            )
+
         # Step 8: Create document database record
         document = Document(
             workspace_id=workspace_id,
@@ -161,11 +168,18 @@ async def upload_document(
             document=document,
         )
 
+        db.commit()
         db.refresh(document)
 
-        print(f"Document uploaded successfully: {document.id}")
-        print(f"Document version created: {version.version_number}")
-        print(f"Document segments created: {len(segments)}")
+        print(
+            f"Document uploaded successfully: {document.id}"
+        )
+        print(
+            f"Document version created: {version.version_number}"
+        )
+        print(
+            f"Document segments created: {len(segments)}"
+        )
 
         return document
 
@@ -259,7 +273,7 @@ async def upload_document_version(
             detail="Only PDF, DOCX, and TXT files are allowed.",
         )
 
-    # Step 6: Generate a unique storage filename
+    # Step 6: Generate unique storage filename
     stored_filename = f"{uuid4().hex}{extension}"
     destination = DOCUMENT_STORAGE_DIR / stored_filename
 
@@ -351,6 +365,9 @@ async def upload_document_version(
             db=db,
             document=document,
         )
+
+        db.commit()
+        db.refresh(version)
 
         print(
             f"New document version created: {version.version_number}"
@@ -477,9 +494,13 @@ def get_document_for_lifecycle(
     document_id: int,
     current_user: User,
     db: Session,
+    require_manageable: bool = False,
 ):
     """
-    Retrieve a document and verify owner/admin permission.
+    Retrieve a document and verify the required workspace permission.
+
+    Editors can archive and restore documents.
+    Only owners and admins can soft-delete documents.
     """
 
     document = (
@@ -494,7 +515,13 @@ def get_document_for_lifecycle(
             detail="Document not found.",
         )
 
-    get_manageable_workspace(
+    permission_check = (
+        get_manageable_workspace
+        if require_manageable
+        else get_editable_workspace
+    )
+
+    permission_check(
         workspace_id=document.workspace_id,
         current_user=current_user,
         db=db,
@@ -608,6 +635,7 @@ def soft_delete_document(
         document_id=document_id,
         current_user=current_user,
         db=db,
+        require_manageable=True,
     )
 
     if document.lifecycle_status == "deleted":
@@ -627,3 +655,55 @@ def soft_delete_document(
         lifecycle_status=document.lifecycle_status,
         message="Document soft-deleted successfully.",
     )
+
+
+# --------------------------------------------------
+# LIST DOCUMENTS BY WORKSPACE
+# --------------------------------------------------
+
+@router.get(
+    "/workspace/{workspace_id}",
+    response_model=list[DocumentListResponse],
+)
+def list_workspace_documents(
+    workspace_id: int,
+    lifecycle_status: str = "active",
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    # Step 1: Verify workspace access
+    get_accessible_workspace(
+        workspace_id=workspace_id,
+        current_user=current_user,
+        db=db,
+    )
+
+    # Step 2: Validate lifecycle filter
+    allowed_statuses = {
+        "all",
+        "active",
+        "archived",
+        "deleted",
+    }
+
+    if lifecycle_status not in allowed_statuses:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid lifecycle status.",
+        )
+
+    # Step 3: Query workspace documents
+    query = db.query(Document).filter(
+        Document.workspace_id == workspace_id
+    )
+
+    # Step 4: Apply lifecycle filter
+    if lifecycle_status != "all":
+        query = query.filter(
+            Document.lifecycle_status == lifecycle_status
+        )
+
+    # Step 5: Return latest documents first
+    return query.order_by(
+        Document.created_at.desc()
+    ).all()

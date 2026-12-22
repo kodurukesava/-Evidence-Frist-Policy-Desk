@@ -50,6 +50,13 @@ def lifecycle_test_data(test_db, tmp_path, monkeypatch):
         is_active=True,
     )
 
+    editor = User(
+        full_name="Lifecycle Editor",
+        email="lifecycle-editor@example.com",
+        hashed_password="test-hash",
+        is_active=True,
+    )
+
     viewer = User(
         full_name="Lifecycle Viewer",
         email="lifecycle-viewer@example.com",
@@ -64,7 +71,7 @@ def lifecycle_test_data(test_db, tmp_path, monkeypatch):
         is_active=True,
     )
 
-    test_db.add_all([owner, admin, viewer, outsider])
+    test_db.add_all([owner, admin, editor, viewer, outsider])
     test_db.commit()
 
     workspace = Workspace(
@@ -81,6 +88,11 @@ def lifecycle_test_data(test_db, tmp_path, monkeypatch):
             workspace_id=workspace.id,
             user_id=admin.id,
             role="admin",
+        ),
+        WorkspaceMembership(
+            workspace_id=workspace.id,
+            user_id=editor.id,
+            role="editor",
         ),
         WorkspaceMembership(
             workspace_id=workspace.id,
@@ -133,6 +145,7 @@ def lifecycle_test_data(test_db, tmp_path, monkeypatch):
     return {
         "owner": owner,
         "admin": admin,
+        "editor": editor,
         "viewer": viewer,
         "outsider": outsider,
         "workspace": workspace,
@@ -163,7 +176,6 @@ def test_owner_can_archive_document(
     assert data["document"].lifecycle_status == "archived"
     assert data["document"].archived_at is not None
 
-    # Archiving must preserve the original file.
     assert data["original_path"].exists()
 
 
@@ -194,7 +206,6 @@ def test_owner_can_restore_archived_document(
     assert data["document"].lifecycle_status == "active"
     assert data["document"].archived_at is None
 
-    # Restoring must preserve the original file.
     assert data["original_path"].exists()
 
 
@@ -218,17 +229,13 @@ def test_owner_can_soft_delete_document_without_removing_data(
     assert data["document"].lifecycle_status == "deleted"
     assert data["document"].deleted_at is not None
 
-    # The document database record must remain.
     stored_document = test_db.query(Document).filter(
         Document.id == data["document"].id
     ).first()
 
     assert stored_document is not None
-
-    # The original file must remain.
     assert data["original_path"].exists()
 
-    # The document version record must remain.
     versions = test_db.query(DocumentVersion).filter(
         DocumentVersion.document_id == data["document"].id
     ).all()
@@ -254,6 +261,77 @@ def test_admin_can_archive_document(
     test_db.refresh(data["document"])
 
     assert data["document"].lifecycle_status == "archived"
+
+
+def test_editor_can_archive_document(
+    client,
+    test_db,
+    lifecycle_test_data,
+):
+    data = lifecycle_test_data
+
+    response = client.patch(
+        f"/documents/{data['document'].id}/archive",
+        headers=auth_headers(data["editor"].id),
+    )
+
+    assert response.status_code == 200
+    assert response.json()["lifecycle_status"] == "archived"
+
+    test_db.refresh(data["document"])
+
+    assert data["document"].lifecycle_status == "archived"
+    assert data["document"].archived_at is not None
+
+
+def test_editor_can_restore_archived_document(
+    client,
+    test_db,
+    lifecycle_test_data,
+):
+    data = lifecycle_test_data
+
+    archive_response = client.patch(
+        f"/documents/{data['document'].id}/archive",
+        headers=auth_headers(data["owner"].id),
+    )
+
+    assert archive_response.status_code == 200
+
+    restore_response = client.patch(
+        f"/documents/{data['document'].id}/restore",
+        headers=auth_headers(data["editor"].id),
+    )
+
+    assert restore_response.status_code == 200
+    assert restore_response.json()["lifecycle_status"] == "active"
+
+    test_db.refresh(data["document"])
+
+    assert data["document"].lifecycle_status == "active"
+    assert data["document"].archived_at is None
+
+
+def test_editor_cannot_soft_delete_document(
+    client,
+    test_db,
+    lifecycle_test_data,
+):
+    data = lifecycle_test_data
+
+    response = client.delete(
+        f"/documents/{data['document'].id}",
+        headers=auth_headers(data["editor"].id),
+    )
+
+    assert response.status_code == 404
+
+    test_db.refresh(data["document"])
+
+    assert data["document"].lifecycle_status == "active"
+    assert data["document"].deleted_at is None
+
+    assert data["original_path"].exists()
 
 
 @pytest.mark.parametrize("user_key", ["viewer", "outsider"])
@@ -322,7 +400,6 @@ def test_archived_document_cannot_receive_new_version(
 
     assert response.status_code == 409
 
-    # No additional version should be created.
     versions = test_db.query(DocumentVersion).filter(
         DocumentVersion.document_id == data["document"].id
     ).all()
@@ -349,3 +426,140 @@ def test_already_archived_document_cannot_be_archived_again(
     )
 
     assert second_response.status_code == 409
+
+
+# --------------------------------------------------
+# DOCUMENT LISTING TESTS
+# --------------------------------------------------
+
+def test_owner_can_list_workspace_documents(
+    client,
+    lifecycle_test_data,
+):
+    data = lifecycle_test_data
+
+    response = client.get(
+        f"/documents/workspace/{data['workspace'].id}",
+        headers=auth_headers(data["owner"].id),
+    )
+
+    assert response.status_code == 200
+
+    documents = response.json()
+
+    assert len(documents) == 1
+    assert documents[0]["id"] == data["document"].id
+    assert documents[0]["original_filename"] == "lifecycle_policy.txt"
+
+
+def test_viewer_can_list_workspace_documents(
+    client,
+    lifecycle_test_data,
+):
+    data = lifecycle_test_data
+
+    response = client.get(
+        f"/documents/workspace/{data['workspace'].id}",
+        headers=auth_headers(data["viewer"].id),
+    )
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+
+
+def test_outsider_cannot_list_workspace_documents(
+    client,
+    lifecycle_test_data,
+):
+    data = lifecycle_test_data
+
+    response = client.get(
+        f"/documents/workspace/{data['workspace'].id}",
+        headers=auth_headers(data["outsider"].id),
+    )
+
+    assert response.status_code == 404
+
+
+def test_default_listing_excludes_archived_documents(
+    client,
+    test_db,
+    lifecycle_test_data,
+):
+    data = lifecycle_test_data
+    data["document"].lifecycle_status = "archived"
+    test_db.commit()
+
+    response = client.get(
+        f"/documents/workspace/{data['workspace'].id}",
+        headers=auth_headers(data["owner"].id),
+    )
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+@pytest.mark.parametrize(
+    ("lifecycle_status", "expected_count"),
+    [
+        ("active", 1),
+        ("archived", 0),
+        ("deleted", 0),
+        ("all", 1),
+    ],
+)
+def test_document_listing_lifecycle_filters(
+    client,
+    test_db,
+    lifecycle_test_data,
+    lifecycle_status,
+    expected_count,
+):
+    data = lifecycle_test_data
+
+    response = client.get(
+        f"/documents/workspace/{data['workspace'].id}",
+        params={"lifecycle_status": lifecycle_status},
+        headers=auth_headers(data["owner"].id),
+    )
+
+    assert response.status_code == 200
+    assert len(response.json()) == expected_count
+
+
+def test_document_listing_includes_deleted_document_when_requested(
+    client,
+    test_db,
+    lifecycle_test_data,
+):
+    data = lifecycle_test_data
+    data["document"].lifecycle_status = "deleted"
+    test_db.commit()
+
+    response = client.get(
+        f"/documents/workspace/{data['workspace'].id}",
+        params={"lifecycle_status": "deleted"},
+        headers=auth_headers(data["owner"].id),
+    )
+
+    assert response.status_code == 200
+
+    documents = response.json()
+    assert len(documents) == 1
+    assert documents[0]["id"] == data["document"].id
+
+
+def test_document_listing_rejects_invalid_lifecycle_filter(
+    client,
+    lifecycle_test_data,
+):
+    data = lifecycle_test_data
+
+    response = client.get(
+        f"/documents/workspace/{data['workspace'].id}",
+        params={"lifecycle_status": "unknown"},
+        headers=auth_headers(data["owner"].id),
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid lifecycle status."

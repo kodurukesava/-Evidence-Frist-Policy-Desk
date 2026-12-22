@@ -18,6 +18,12 @@ class DocumentResponse(BaseModel):
         from_attributes = True
 
 
+class DocumentListResponse(DocumentResponse):
+    lifecycle_status: str
+    archived_at: datetime | None = None
+    deleted_at: datetime | None = None
+
+
 class DocumentVersionUploadResponse(BaseModel):
     document_id: int
     version_id: int
