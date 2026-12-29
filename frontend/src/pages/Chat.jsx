@@ -1,3 +1,4 @@
+
 import { useEffect, useRef, useState } from "react";
 import api from "../services/api";
 import "./Chat.css";
@@ -11,6 +12,10 @@ function Chat() {
     const [sending, setSending] = useState(false);
     const [error, setError] = useState("");
 
+    const [selectedEvidence, setSelectedEvidence] = useState(null);
+    const [loadingEvidence, setLoadingEvidence] = useState(false);
+    const [evidenceError, setEvidenceError] = useState("");
+
     const messagesEndRef = useRef(null);
     const inputRef = useRef(null);
 
@@ -19,9 +24,10 @@ function Chat() {
         const loadWorkspaces = async () => {
             try {
                 setLoadingWorkspaces(true);
-                const response = await api.get("/workspaces/");
 
+                const response = await api.get("/workspaces/");
                 const availableWorkspaces = response.data || [];
+
                 setWorkspaces(availableWorkspaces);
 
                 if (availableWorkspaces.length > 0) {
@@ -48,11 +54,57 @@ function Chat() {
         });
     }, [messages, sending]);
 
-    // Clear previous conversation when workspace changes.
+    // Clear conversation when workspace changes.
     const handleWorkspaceChange = (value) => {
         setWorkspaceId(value);
         setMessages([]);
         setError("");
+        setSelectedEvidence(null);
+        setEvidenceError("");
+    };
+
+    // Load the exact original source passage for a citation.
+    const openEvidence = async (evidenceId) => {
+        const match = /^DOC-(\d+)-VER-(\d+)-SEG-(\d+)$/.exec(
+            evidenceId
+        );
+
+        if (!match) {
+            setSelectedEvidence(null);
+            setEvidenceError("Invalid evidence citation ID.");
+            return;
+        }
+
+        const [, documentId, versionId, segmentId] = match;
+
+        setSelectedEvidence(null);
+        setEvidenceError("");
+        setLoadingEvidence(true);
+
+        try {
+            const response = await api.get(
+                `/documents/${documentId}/versions/${versionId}/segments/${segmentId}`
+            );
+
+            const evidence = response.data;
+
+            // Verify the evidence belongs to the selected workspace.
+            if (String(evidence.workspace_id) !== String(workspaceId)) {
+                throw new Error(
+                    "This citation does not belong to the selected workspace."
+                );
+            }
+
+            setSelectedEvidence(evidence);
+        } catch (err) {
+            setEvidenceError(
+                err.response?.data?.detail ||
+                err.message ||
+                "Unable to load the source passage."
+            );
+        } finally {
+            setLoadingEvidence(false);
+        }
     };
 
     // Ask the existing evidence-grounded backend API.
@@ -76,10 +128,15 @@ function Chat() {
             content: trimmedQuestion,
         };
 
-        setMessages((previous) => [...previous, userMessage]);
-        setQuestion("");
-        setError("");
-        setSending(true);
+        // Clear the previously opened evidence when a new question is submitted.
+setSelectedEvidence(null);
+setEvidenceError("");
+setLoadingEvidence(false);
+
+setMessages((previous) => [...previous, userMessage]);
+setQuestion("");
+setError("");
+setSending(true);
 
         try {
             const response = await api.get(
@@ -128,13 +185,21 @@ function Chat() {
         }
     };
 
+    // Clear conversation and viewer.
     const clearConversation = () => {
         if (sending) return;
 
         setMessages([]);
         setQuestion("");
         setError("");
+        setSelectedEvidence(null);
+        setEvidenceError("");
         inputRef.current?.focus();
+    };
+
+    const closeEvidenceViewer = () => {
+        setSelectedEvidence(null);
+        setEvidenceError("");
     };
 
     const selectedWorkspace = workspaces.find(
@@ -142,7 +207,9 @@ function Chat() {
     );
 
     const formatStatus = (status) => {
-        if (status === "supported") return "Supported by evidence";
+        if (status === "supported") {
+            return "Supported by evidence";
+        }
 
         if (status === "insufficient_evidence") {
             return "Insufficient evidence";
@@ -153,6 +220,8 @@ function Chat() {
 
     return (
         <div className="chat-page">
+
+            {/* Header */}
             <div className="chat-header">
                 <div>
                     <span className="chat-eyebrow">
@@ -177,6 +246,7 @@ function Chat() {
                 </button>
             </div>
 
+            {/* Workspace selection */}
             <div className="chat-workspace-panel">
                 <div className="chat-workspace-info">
                     <span className="chat-workspace-icon">▣</span>
@@ -227,7 +297,9 @@ function Chat() {
                 </div>
             )}
 
+            {/* Conversation */}
             <div className="chat-conversation">
+
                 {messages.length === 0 ? (
                     <div className="chat-empty-state">
                         <div className="chat-empty-icon">✦</div>
@@ -279,6 +351,7 @@ function Chat() {
                     </div>
                 ) : (
                     <div className="chat-message-list">
+
                         {messages.map((message) => (
                             <div
                                 key={message.id}
@@ -305,8 +378,10 @@ function Chat() {
                                         {message.content}
                                     </div>
 
+                                    {/* AI answer details */}
                                     {message.role === "assistant" && (
                                         <div className="chat-answer-details">
+
                                             <div
                                                 className={`chat-status ${
                                                     message.status === "supported"
@@ -336,6 +411,7 @@ function Chat() {
                                                 </span>
                                             </div>
 
+                                            {/* Clickable citations */}
                                             {message.citations.length > 0 && (
                                                 <div className="chat-citations">
                                                     <h4>Answer citations</h4>
@@ -343,18 +419,24 @@ function Chat() {
                                                     <div className="chat-citation-list">
                                                         {message.citations.map(
                                                             (citation, index) => (
-                                                                <span
+                                                                <button
+                                                                    type="button"
                                                                     className="chat-citation-tag"
                                                                     key={`${citation}-${index}`}
+                                                                    onClick={() =>
+                                                                        openEvidence(citation)
+                                                                    }
+                                                                    title="View original source passage"
                                                                 >
                                                                     {citation}
-                                                                </span>
+                                                                </button>
                                                             )
                                                         )}
                                                     </div>
                                                 </div>
                                             )}
 
+                                            {/* Retrieved evidence */}
                                             {message.evidence.length > 0 && (
                                                 <details className="chat-evidence">
                                                     <summary>
@@ -409,6 +491,128 @@ function Chat() {
                     </div>
                 )}
 
+                {/* Day 40 Evidence and Citation Viewer */}
+                {(loadingEvidence || evidenceError || selectedEvidence) && (
+                    <div className="chat-source-viewer">
+
+                        <div className="chat-source-header">
+                            <div>
+                                <span className="chat-source-eyebrow">
+                                    EVIDENCE DETAIL
+                                </span>
+
+                                <h3>Original source passage</h3>
+                            </div>
+
+                            <button
+                                type="button"
+                                className="chat-source-close"
+                                onClick={closeEvidenceViewer}
+                                aria-label="Close evidence viewer"
+                            >
+                                ×
+                            </button>
+                        </div>
+
+                        {loadingEvidence && (
+                            <p className="chat-source-loading">
+                                Loading original evidence passage...
+                            </p>
+                        )}
+
+                        {evidenceError && (
+                            <div
+                                className="chat-source-error"
+                                role="alert"
+                            >
+                                {evidenceError}
+                            </div>
+                        )}
+
+                        {selectedEvidence && !loadingEvidence && (
+                            <div className="chat-source-content">
+
+                                <div className="chat-source-id">
+                                    {selectedEvidence.evidence_id}
+                                </div>
+
+                                <h4>
+                                    {selectedEvidence.document_name}
+                                </h4>
+
+                                <div className="chat-source-metadata">
+                                    <span>
+                                        Version:{" "}
+                                        {selectedEvidence.version_number}
+                                    </span>
+
+                                    <span>
+                                        {selectedEvidence.is_current_version
+                                            ? "Current version"
+                                            : "Previous version"}
+                                    </span>
+
+                                    <span>
+                                        Segment:{" "}
+                                        {selectedEvidence.segment_index}
+                                    </span>
+
+                                    <span>
+                                        Type:{" "}
+                                        {selectedEvidence.segment_type}
+                                    </span>
+                                </div>
+
+                                {selectedEvidence.section_title && (
+                                    <p className="chat-source-section">
+                                        Section:{" "}
+                                        {selectedEvidence.section_title}
+                                    </p>
+                                )}
+
+                                <div className="chat-source-location">
+
+                                    {selectedEvidence.page_number != null && (
+                                        <span>
+                                            Page {selectedEvidence.page_number}
+                                        </span>
+                                    )}
+
+                                    {selectedEvidence.slide_number != null && (
+                                        <span>
+                                            Slide {selectedEvidence.slide_number}
+                                        </span>
+                                    )}
+
+                                    {selectedEvidence.sheet_name && (
+                                        <span>
+                                            Sheet: {selectedEvidence.sheet_name}
+                                        </span>
+                                    )}
+
+                                    {selectedEvidence.row_start != null && (
+                                        <span>
+                                            Rows: {selectedEvidence.row_start}
+                                            {selectedEvidence.row_end != null
+                                                ? `–${selectedEvidence.row_end}`
+                                                : ""}
+                                        </span>
+                                    )}
+                                </div>
+
+                                <div className="chat-source-passage">
+                                    <h5>Exact source passage</h5>
+
+                                    <p>
+                                        {selectedEvidence.content}
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* Loading indicator */}
                 {sending && (
                     <div className="chat-loading">
                         <div className="chat-loading-dots">
@@ -426,6 +630,7 @@ function Chat() {
                 <div ref={messagesEndRef} />
             </div>
 
+            {/* Question input */}
             <form className="chat-input-area" onSubmit={sendMessage}>
                 <textarea
                     ref={inputRef}

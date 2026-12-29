@@ -17,7 +17,7 @@ from ..models.document import Document
 from ..models.document_version import DocumentVersion
 from ..models.document_segment import DocumentSegment
 from ..models.user import User
-
+from ..schemas.evidence_detail import EvidenceSegmentDetailResponse
 from ..dependencies import (
     get_current_user,
     get_accessible_workspace,
@@ -707,3 +707,105 @@ def list_workspace_documents(
     return query.order_by(
         Document.created_at.desc()
     ).all()
+
+# --------------------------------------------------
+# EVIDENCE SEGMENT DETAIL API
+# --------------------------------------------------
+
+@router.get(
+    "/{document_id}/versions/{version_id}/segments/{segment_id}",
+    response_model=EvidenceSegmentDetailResponse,
+)
+def get_evidence_segment_detail(
+    document_id: int,
+    version_id: int,
+    segment_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Retrieve one exact evidence passage for the citation viewer.
+
+    The user must have access to the document's workspace.
+    The version and segment must belong to the requested document.
+    """
+
+    # 1. Find the document.
+    document = (
+        db.query(Document)
+        .filter(Document.id == document_id)
+        .first()
+    )
+
+    if not document:
+        raise HTTPException(
+            status_code=404,
+            detail="Evidence document not found.",
+        )
+
+    # 2. Verify workspace access.
+    get_accessible_workspace(
+        workspace_id=document.workspace_id,
+        current_user=current_user,
+        db=db,
+    )
+
+    # 3. Verify that the version belongs to this document.
+    version = (
+        db.query(DocumentVersion)
+        .filter(
+            DocumentVersion.id == version_id,
+            DocumentVersion.document_id == document_id,
+        )
+        .first()
+    )
+
+    if not version:
+        raise HTTPException(
+            status_code=404,
+            detail="Evidence version not found.",
+        )
+
+    # 4. Verify that the segment belongs to this version.
+    segment = (
+        db.query(DocumentSegment)
+        .filter(
+            DocumentSegment.id == segment_id,
+            DocumentSegment.document_version_id == version_id,
+        )
+        .first()
+    )
+
+    if not segment:
+        raise HTTPException(
+            status_code=404,
+            detail="Evidence segment not found.",
+        )
+
+    # 5. Return the exact source passage and its metadata.
+    evidence_id = (
+        f"DOC-{document.id}"
+        f"-VER-{version.id}"
+        f"-SEG-{segment.id}"
+    )
+
+    return EvidenceSegmentDetailResponse(
+        evidence_id=evidence_id,
+        workspace_id=document.workspace_id,
+        document_id=document.id,
+        document_name=document.original_filename,
+        version_id=version.id,
+        version_number=version.version_number,
+        is_current_version=version.is_current,
+        segment_id=segment.id,
+        segment_index=segment.segment_index,
+        segment_type=segment.segment_type,
+        section_title=segment.section_title,
+        content=segment.content,
+        page_number=segment.page_number,
+        slide_number=segment.slide_number,
+        sheet_name=segment.sheet_name,
+        row_start=segment.row_start,
+        row_end=segment.row_end,
+    )
+
