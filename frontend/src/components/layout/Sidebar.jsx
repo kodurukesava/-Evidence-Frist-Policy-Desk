@@ -7,6 +7,7 @@ import {
     FolderKanban,
     ClipboardCheck,
     Settings,
+    GitCompareArrows,
 } from "lucide-react";
 
 import { NavLink } from "react-router-dom";
@@ -32,6 +33,11 @@ function Sidebar() {
             name: "Chat",
             path: "/chat",
             icon: MessageSquare,
+        },
+        {
+            name: "Conflict Analysis",
+            path: "/conflicts",
+            icon: GitCompareArrows,
         },
         {
             name: "Workspaces",
