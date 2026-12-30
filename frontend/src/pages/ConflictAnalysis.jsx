@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import api from "../services/api";
 import "./ConflictAnalysis.css";
@@ -9,6 +8,10 @@ function ConflictAnalysis() {
     const [query, setQuery] = useState(
         "What are the conflicting policies in the documents?"
     );
+
+    const [mode, setMode] = useState("conflicts");
+    const [typeFilter, setTypeFilter] = useState("all");
+    const [documentFilter, setDocumentFilter] = useState("all");
 
     const [result, setResult] = useState(null);
     const [loadingWorkspaces, setLoadingWorkspaces] = useState(true);
@@ -43,15 +46,32 @@ function ConflictAnalysis() {
         loadWorkspaces();
     }, []);
 
-    const handleWorkspaceChange = (value) => {
-        setWorkspaceId(value);
+    const clearAnalysis = () => {
         setResult(null);
         setSelectedEvidence(null);
         setError("");
         setEvidenceError("");
+        setTypeFilter("all");
+        setDocumentFilter("all");
     };
 
-    const analyzeConflicts = async (event) => {
+    const handleWorkspaceChange = (value) => {
+        setWorkspaceId(value);
+        clearAnalysis();
+    };
+
+    const handleModeChange = (value) => {
+        setMode(value);
+        clearAnalysis();
+
+        setQuery(
+            value === "conflicts"
+                ? "What are the conflicting policies in the documents?"
+                : "Which policies contain matching or consistent rules?"
+        );
+    };
+
+    const analyzeEvidence = async (event) => {
         event.preventDefault();
 
         if (!workspaceId || !query.trim() || searching) {
@@ -63,22 +83,26 @@ function ConflictAnalysis() {
         setResult(null);
         setSelectedEvidence(null);
         setEvidenceError("");
+        setTypeFilter("all");
+        setDocumentFilter("all");
+
+        const endpoint =
+            mode === "conflicts"
+                ? `/evidence/conflicts/${workspaceId}`
+                : `/evidence/agreements/${workspaceId}`;
 
         try {
-            const response = await api.get(
-                `/evidence/conflicts/${workspaceId}`,
-                {
-                    params: {
-                        query: query.trim(),
-                    },
-                }
-            );
+            const response = await api.get(endpoint, {
+                params: {
+                    query: query.trim(),
+                },
+            });
 
             setResult(response.data);
         } catch (err) {
             setError(
                 err.response?.data?.detail ||
-                "Unable to analyze potential conflicts."
+                `Unable to analyze potential ${mode}.`
             );
         } finally {
             setSearching(false);
@@ -143,6 +167,49 @@ function ConflictAnalysis() {
         return labels[type] || type || "Potential conflict";
     };
 
+    const getAgreementLabel = (type) => {
+        const labels = {
+            permission: "Permission agreement",
+            obligation: "Obligation agreement",
+            numeric: "Numerical agreement",
+            date: "Date / deadline agreement",
+        };
+
+        return labels[type] || type || "Potential agreement";
+    };
+
+    const findings =
+        mode === "conflicts"
+            ? result?.conflicts || []
+            : result?.agreements || [];
+
+    const getFindingType = (finding) =>
+        mode === "conflicts"
+            ? finding.conflict_type
+            : finding.agreement_type;
+
+    const documentNames = [
+        ...new Set(
+            findings.flatMap((finding) => [
+                finding.evidence_a?.document_name,
+                finding.evidence_b?.document_name,
+            ]).filter(Boolean)
+        ),
+    ].sort();
+
+    const filteredFindings = findings.filter((finding) => {
+        const matchesType =
+            typeFilter === "all" ||
+            getFindingType(finding) === typeFilter;
+
+        const matchesDocument =
+            documentFilter === "all" ||
+            finding.evidence_a?.document_name === documentFilter ||
+            finding.evidence_b?.document_name === documentFilter;
+
+        return matchesType && matchesDocument;
+    });
+
     const selectedWorkspace = workspaces.find(
         (workspace) => String(workspace.id) === workspaceId
     );
@@ -155,11 +222,11 @@ function ConflictAnalysis() {
                         EVIDENCE-FIRST POLICY DESK
                     </span>
 
-                    <h1>Evidence Conflict Analysis</h1>
+                    <h1>Evidence Comparison & Analysis</h1>
 
                     <p>
-                        Compare policy evidence passages and identify
-                        potential inconsistencies across documents.
+                        Compare evidence passages to identify potential
+                        policy conflicts and agreements across documents.
                     </p>
                 </div>
             </header>
@@ -201,7 +268,41 @@ function ConflictAnalysis() {
                     </select>
                 </div>
 
-                <form onSubmit={analyzeConflicts}>
+                <div className="conflict-mode-selector">
+                    <span className="conflict-mode-label">
+                        Select analysis type
+                    </span>
+
+                    <div className="conflict-mode-buttons">
+                        <button
+                            type="button"
+                            className={
+                                mode === "conflicts"
+                                    ? "conflict-mode-button active"
+                                    : "conflict-mode-button"
+                            }
+                            onClick={() => handleModeChange("conflicts")}
+                            disabled={searching}
+                        >
+                            Potential Conflicts
+                        </button>
+
+                        <button
+                            type="button"
+                            className={
+                                mode === "agreements"
+                                    ? "conflict-mode-button active"
+                                    : "conflict-mode-button"
+                            }
+                            onClick={() => handleModeChange("agreements")}
+                            disabled={searching}
+                        >
+                            Potential Agreements
+                        </button>
+                    </div>
+                </div>
+
+                <form onSubmit={analyzeEvidence}>
                     <label htmlFor="conflict-query">
                         What would you like to compare?
                     </label>
@@ -233,7 +334,9 @@ function ConflictAnalysis() {
                         >
                             {searching
                                 ? "Analyzing..."
-                                : "Analyze Potential Conflicts"}
+                                : mode === "conflicts"
+                                    ? "Analyze Potential Conflicts"
+                                    : "Analyze Potential Agreements"}
                         </button>
                     </div>
                 </form>
@@ -262,9 +365,16 @@ function ConflictAnalysis() {
                         </div>
 
                         <div className="conflict-stat">
-                            <span>Potential conflicts</span>
+                            <span>
+                                {mode === "conflicts"
+                                    ? "Potential conflicts"
+                                    : "Potential agreements"}
+                            </span>
+
                             <strong>
-                                {result.potential_conflict_count}
+                                {mode === "conflicts"
+                                    ? result.potential_conflict_count
+                                    : result.agreement_count}
                             </strong>
                         </div>
 
@@ -274,29 +384,116 @@ function ConflictAnalysis() {
                         </div>
                     </section>
 
-                    {result.conflicts?.length === 0 ? (
-                        <section className="conflict-empty">
-                            <h2>No potential conflicts detected</h2>
+                    {findings.length > 0 && (
+                        <section className="conflict-filter-panel">
+                            <div>
+                                <label htmlFor="finding-type-filter">
+                                    Filter by type
+                                </label>
+
+                                <select
+                                    id="finding-type-filter"
+                                    value={typeFilter}
+                                    onChange={(event) =>
+                                        setTypeFilter(event.target.value)
+                                    }
+                                >
+                                    <option value="all">All types</option>
+                                    <option value="permission">
+                                        Permission
+                                    </option>
+                                    <option value="obligation">
+                                        Obligation
+                                    </option>
+                                    <option value="numeric">
+                                        Numeric
+                                    </option>
+                                    <option value="date">
+                                        Date / deadline
+                                    </option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label htmlFor="finding-document-filter">
+                                    Filter by document
+                                </label>
+
+                                <select
+                                    id="finding-document-filter"
+                                    value={documentFilter}
+                                    onChange={(event) =>
+                                        setDocumentFilter(event.target.value)
+                                    }
+                                >
+                                    <option value="all">All documents</option>
+
+                                    {documentNames.map((name) => (
+                                        <option key={name} value={name}>
+                                            {name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
                             <p>
-                                The detector did not identify any potential
-                                conflicts among the retrieved evidence.
-                                This does not prove that all policies agree.
+                                Showing {filteredFindings.length} of{" "}
+                                {findings.length} findings
                             </p>
+                        </section>
+                    )}
+
+                    {findings.length === 0 ? (
+                        <section className="conflict-empty">
+                            <h2>
+                                {mode === "conflicts"
+                                    ? "No potential conflicts detected"
+                                    : "No potential agreements detected"}
+                            </h2>
+
+                            <p>
+                                {mode === "conflicts"
+                                    ? "The detector did not identify potential conflicts among the retrieved evidence. This does not prove that all policies agree."
+                                    : "The detector did not identify sufficiently similar evidence passages to classify as potential agreements. This does not prove that no agreements exist."}
+                            </p>
+                        </section>
+                    ) : filteredFindings.length === 0 ? (
+                        <section className="conflict-empty">
+                            <h2>No findings match these filters</h2>
+                            <p>
+                                Change the type or document filter to see
+                                other findings.
+                            </p>
+
+                            <button
+                                type="button"
+                                className="conflict-reset-filter"
+                                onClick={() => {
+                                    setTypeFilter("all");
+                                    setDocumentFilter("all");
+                                }}
+                            >
+                                Clear filters
+                            </button>
                         </section>
                     ) : (
                         <section className="conflict-results">
-                            <h2>Potential conflict findings</h2>
+                            <h2>
+                                {mode === "conflicts"
+                                    ? "Potential conflict findings"
+                                    : "Potential agreement findings"}
+                            </h2>
 
                             <p className="conflict-result-description">
-                                Review both original passages before
-                                deciding whether the policies genuinely
-                                contradict each other.
+                                {mode === "conflicts"
+                                    ? "Review both original passages before deciding whether the policies genuinely contradict each other."
+                                    : "These passages appear to express matching policy information. Review the original sources before treating them as an established agreement."}
                             </p>
 
-                            {result.conflicts.map((conflict, index) => (
+                            {filteredFindings.map((finding, index) => (
                                 <article
                                     className="conflict-card"
-                                    key={`${conflict.evidence_a.evidence_id}-${conflict.evidence_b.evidence_id}-${index}`}
+                                    key={`${finding.evidence_a.evidence_id}-${finding.evidence_b.evidence_id}-${index}`}
                                 >
                                     <div className="conflict-card-header">
                                         <div>
@@ -305,14 +502,26 @@ function ConflictAnalysis() {
                                             </span>
 
                                             <h3>
-                                                {getConflictLabel(
-                                                    conflict.conflict_type
-                                                )}
+                                                {mode === "conflicts"
+                                                    ? getConflictLabel(
+                                                        finding.conflict_type
+                                                    )
+                                                    : getAgreementLabel(
+                                                        finding.agreement_type
+                                                    )}
                                             </h3>
                                         </div>
 
-                                        <span className="conflict-status">
-                                            Potential conflict
+                                        <span
+                                            className={
+                                                mode === "conflicts"
+                                                    ? "conflict-status"
+                                                    : "agreement-status"
+                                            }
+                                        >
+                                            {mode === "conflicts"
+                                                ? "Potential conflict"
+                                                : "Potential agreement"}
                                         </span>
                                     </div>
 
@@ -320,49 +529,105 @@ function ConflictAnalysis() {
                                         <span>
                                             Topic overlap:{" "}
                                             {(
-                                                conflict.topic_overlap * 100
+                                                finding.topic_overlap * 100
                                             ).toFixed(0)}%
                                         </span>
 
                                         <span>
                                             Shared terms:{" "}
-                                            {conflict.shared_terms?.join(", ") ||
+                                            {finding.shared_terms?.join(", ") ||
                                                 "Not available"}
                                         </span>
                                     </div>
 
-                                    {(conflict.value_a != null ||
-                                        conflict.value_b != null) && (
+                                    {(finding.value_a != null ||
+                                        finding.value_b != null) && (
                                         <div className="conflict-values">
                                             <strong>Detected values:</strong>
                                             {" "}
-                                            A: {conflict.value_a}{" "}
-                                            {conflict.unit || ""}
+                                            A: {finding.value_a}{" "}
+                                            {finding.unit || ""}
                                             {" | "}
-                                            B: {conflict.value_b}{" "}
-                                            {conflict.unit || ""}
+                                            B: {finding.value_b}{" "}
+                                            {finding.unit || ""}
                                         </div>
                                     )}
 
-                                    {(conflict.date_a || conflict.date_b) && (
+                                    {(finding.date_a || finding.date_b) && (
                                         <div className="conflict-values">
                                             <strong>Detected dates:</strong>
                                             {" "}
-                                            A: {conflict.date_a || "N/A"}
-                                            {" | "}
-                                            B: {conflict.date_b || "N/A"}
+                                            A: {finding.date_a || "N/A"}
+{" | "}
+B: {finding.date_b || "N/A"}
                                         </div>
                                     )}
+
+                                    <section
+                                        className={
+                                            mode === "conflicts"
+                                                ? "conflict-explanation"
+                                                : "agreement-explanation"
+                                        }
+                                    >
+                                        <h4>
+                                            {mode === "conflicts"
+                                                ? "Why this may be a conflict"
+                                                : "Why these passages may agree"}
+                                        </h4>
+
+                                        <p>{finding.reason}</p>
+
+                                        {mode === "conflicts" && (
+                                            <>
+                                                <div>
+                                                    <strong>
+                                                        Interpretation of A
+                                                    </strong>
+                                                    <p>
+                                                        {finding.interpretation_a}
+                                                    </p>
+                                                </div>
+
+                                                <div>
+                                                    <strong>
+                                                        Interpretation of B
+                                                    </strong>
+                                                    <p>
+                                                        {finding.interpretation_b}
+                                                    </p>
+                                                </div>
+
+                                                <div>
+                                                    <strong>
+                                                        Comparison
+                                                    </strong>
+                                                    <p>
+                                                        {finding.comparison}
+                                                    </p>
+                                                </div>
+                                            </>
+                                        )}
+
+                                        <div className="conflict-confidence">
+                                            <strong>
+                                                Confidence limitation
+                                            </strong>
+                                            <p>
+                                                {finding.confidence_limitation}
+                                            </p>
+                                        </div>
+                                    </section>
 
                                     <div className="conflict-comparison">
                                         {[
                                             {
                                                 label: "Evidence A",
-                                                evidence: conflict.evidence_a,
+                                                evidence: finding.evidence_a,
                                             },
                                             {
                                                 label: "Evidence B",
-                                                evidence: conflict.evidence_b,
+                                                evidence: finding.evidence_b,
                                             },
                                         ].map(({ label, evidence }) => (
                                             <div
@@ -487,8 +752,10 @@ function ConflictAnalysis() {
             )}
 
             <p className="conflict-disclaimer">
-                Conflict detection uses rule-based screening. A potential
-                conflict is not proof of a semantic contradiction.
+                {mode === "conflicts"
+                    ? "Conflict detection uses rule-based screening. A potential conflict is not proof of a semantic contradiction."
+                    : "Agreement detection uses conservative rule-based screening. A potential agreement is not proof that two passages have identical meaning."}
+                {" "}
                 Always review the original source documents.
             </p>
         </div>

@@ -18,10 +18,16 @@ from ..dependencies import (
 
 from ..services.evidence_retriever import retrieve_evidence
 from ..services.answer_generator import generate_grounded_answer
-from ..services.conflict_detector import detect_conflicts
+from ..services.conflict_detector import (
+    detect_conflicts,
+    detect_agreements,
+)
 
 from ..schemas.evidence import EvidenceResponse, EvidenceItem
-from ..schemas.conflict import ConflictResponse
+from ..schemas.conflict import (
+    ConflictResponse,
+    AgreementResponse,
+)
 
 
 router = APIRouter(
@@ -163,4 +169,57 @@ def get_evidence(
         citations_valid=answer_result["citations_valid"],
         unique_evidence_count=unique_evidence_count,
         duplicate_evidence_count=duplicate_evidence_count,
+    )
+
+# --------------------------------------------------
+# POLICY AGREEMENT DETECTION API
+# --------------------------------------------------
+
+@router.get(
+    "/agreements/{workspace_id}",
+    response_model=AgreementResponse,
+)
+def get_policy_agreements(
+    workspace_id: int,
+    query: str = Query(..., min_length=1),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Detect potential agreements between evidence passages
+    in the current document versions of an accessible workspace.
+    """
+
+    # Step 1: Verify workspace access
+    get_accessible_workspace(
+        workspace_id=workspace_id,
+        current_user=current_user,
+        db=db,
+    )
+
+    # Step 2: Retrieve evidence
+    try:
+        evidence_items = retrieve_evidence(
+            db=db,
+            workspace_id=workspace_id,
+            query=query,
+            limit=50,
+        )
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error),
+        )
+
+    # Step 3: Detect potential agreements
+    agreement_result = detect_agreements(evidence_items)
+
+    # Step 4: Return agreement report
+    return AgreementResponse(
+        query=query,
+        workspace_id=workspace_id,
+        total_evidence_compared=len(evidence_items),
+        agreement_count=agreement_result["agreement_count"],
+        agreements=agreement_result["agreements"],
     )

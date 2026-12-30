@@ -1,338 +1,159 @@
+/* Day 42: Analysis mode selector */
 
-.conflict-page {
-    width: 100%;
-    max-width: 1400px;
-    margin: 0 auto;
-    color: #1e293b;
-}
-
-.conflict-header {
-    margin-bottom: 28px;
-}
-
-.conflict-eyebrow {
-    color: #64748b;
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 1.5px;
-}
-
-.conflict-header h1 {
-    margin: 10px 0;
-    font-size: 30px;
-}
-
-.conflict-header p {
-    color: #64748b;
-}
-
-.conflict-search-panel,
-.conflict-card,
-.conflict-empty,
-.conflict-source-viewer {
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
-    padding: 22px;
+.conflict-mode-selector {
     margin-bottom: 22px;
 }
 
-.conflict-workspace-row {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin-bottom: 20px;
-}
-
-.conflict-search-panel label {
+.conflict-mode-label {
+    display: block;
     font-weight: 600;
-    margin-bottom: 8px;
+    margin-bottom: 10px;
 }
 
-.conflict-search-panel select,
-.conflict-search-panel textarea {
-    width: 100%;
-    padding: 12px;
+.conflict-mode-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.conflict-mode-button {
+    padding: 11px 17px;
     border: 1px solid #cbd5e1;
     border-radius: 7px;
-    font: inherit;
-}
-
-.conflict-search-panel textarea {
-    resize: vertical;
-}
-
-.conflict-search-footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 15px;
-    margin-top: 15px;
-}
-
-.conflict-search-footer span {
-    color: #64748b;
-    font-size: 13px;
-}
-
-.conflict-search-footer button,
-.conflict-view-button {
-    border: none;
-    border-radius: 7px;
-    padding: 11px 16px;
-    background: #2563eb;
-    color: white;
-    cursor: pointer;
+    background: #ffffff;
+    color: #334155;
     font-weight: 600;
+    cursor: pointer;
 }
 
-.conflict-search-footer button:disabled {
+.conflict-mode-button.active {
+    background: #1e40af;
+    color: #ffffff;
+    border-color: #1e40af;
+}
+
+.conflict-mode-button:disabled {
     opacity: 0.5;
     cursor: not-allowed;
 }
 
-.conflict-error {
-    padding: 14px;
-    margin-bottom: 18px;
-    border-radius: 8px;
-    background: #fef2f2;
-    border: 1px solid #fecaca;
-    color: #b91c1c;
-}
+/* Day 42: Agreement status */
 
-.conflict-loading {
-    padding: 24px;
-    text-align: center;
-    color: #475569;
-}
-
-.conflict-summary {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 16px;
-    margin-bottom: 26px;
-}
-
-.conflict-stat {
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 10px;
-    padding: 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-}
-
-.conflict-stat span {
-    color: #64748b;
-    font-size: 13px;
-}
-
-.conflict-stat strong {
-    font-size: 27px;
-}
-
-.conflict-results h2 {
-    margin-bottom: 8px;
-}
-
-.conflict-result-description {
-    color: #64748b;
-    margin-bottom: 20px;
-}
-
-.conflict-card {
-    margin-top: 18px;
-}
-
-.conflict-card-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 15px;
-    flex-wrap: wrap;
-}
-
-.conflict-number {
-    font-size: 11px;
-    color: #64748b;
-    font-weight: 700;
-    letter-spacing: 1px;
-}
-
-.conflict-card-header h3 {
-    margin: 7px 0;
-}
-
-.conflict-status {
-    background: #fff7ed;
-    color: #9a3412;
-    border: 1px solid #fed7aa;
+.agreement-status {
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
     border-radius: 20px;
     padding: 7px 12px;
     font-size: 12px;
     font-weight: 700;
 }
 
-.conflict-metrics {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin: 14px 0;
-    color: #475569;
+/* Day 42: Explanation panels */
+
+.conflict-explanation,
+.agreement-explanation {
+    margin-top: 18px;
+    padding: 18px;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    background: #f8fafc;
+}
+
+.conflict-explanation h4,
+.agreement-explanation h4 {
+    margin: 0 0 12px;
+}
+
+.conflict-explanation > div,
+.agreement-explanation > div {
+    margin-top: 14px;
+}
+
+.conflict-explanation strong,
+.agreement-explanation strong {
+    display: block;
+    margin-bottom: 5px;
     font-size: 13px;
 }
 
-.conflict-metrics span {
-    background: #f1f5f9;
-    padding: 8px 10px;
-    border-radius: 6px;
+.conflict-explanation p,
+.agreement-explanation p {
+    color: #475569;
+    line-height: 1.6;
+    white-space: pre-wrap;
 }
 
-.conflict-values {
-    margin: 12px 0;
+.conflict-confidence {
     padding: 12px;
-    background: #f8fafc;
+    margin-top: 16px;
     border-radius: 7px;
-    font-size: 14px;
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
 }
 
-.conflict-comparison {
+.agreement-explanation .conflict-confidence {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+}
+
+/* Day 42: Finding filters */
+
+.conflict-filter-panel {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-    margin-top: 18px;
-}
-
-.conflict-evidence {
-    min-width: 0;
-    border: 1px solid #cbd5e1;
-    border-radius: 9px;
-    padding: 17px;
-    background: #f8fafc;
-}
-
-.conflict-evidence-label {
-    display: block;
-    color: #64748b;
-    font-size: 12px;
-    font-weight: 700;
-    margin-bottom: 10px;
-}
-
-.conflict-evidence-id {
-    display: inline-block;
-    border: none;
-    padding: 0;
-    background: transparent;
-    color: #2563eb;
-    font-weight: 700;
-    cursor: pointer;
-    text-decoration: underline;
-}
-
-.conflict-evidence h4 {
-    margin: 12px 0;
-    overflow-wrap: anywhere;
-}
-
-.conflict-evidence p {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    line-height: 1.65;
-    color: #334155;
-}
-
-.conflict-view-button {
-    margin-top: 12px;
-    font-size: 12px;
-}
-
-.conflict-empty {
-    text-align: center;
-    padding: 35px;
-}
-
-.conflict-empty p {
-    color: #64748b;
-}
-
-.conflict-source-viewer {
-    margin-top: 26px;
-    border-color: #93c5fd;
-}
-
-.conflict-source-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
     gap: 15px;
-    margin-bottom: 20px;
+    align-items: end;
+    margin-bottom: 22px;
+    padding: 18px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
 }
 
-.conflict-source-header span {
-    font-size: 11px;
-    color: #64748b;
-    font-weight: 700;
-    letter-spacing: 1px;
-}
-
-.conflict-source-header button {
-    border: 1px solid #cbd5e1;
-    background: white;
-    padding: 8px 12px;
-    border-radius: 6px;
-    cursor: pointer;
-}
-
-.conflict-source-metadata {
+.conflict-filter-panel > div {
     display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin: 15px 0;
+    flex-direction: column;
+    gap: 8px;
 }
 
-.conflict-source-metadata span {
-    padding: 7px 10px;
-    border-radius: 6px;
-    background: #eff6ff;
-    font-size: 12px;
+.conflict-filter-panel label {
+    font-size: 13px;
+    font-weight: 600;
 }
 
-.conflict-original-passage {
-    background: #f8fafc;
-    border-left: 4px solid #2563eb;
-    padding: 17px;
-    margin-top: 18px;
+.conflict-filter-panel select {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    font: inherit;
 }
 
-.conflict-original-passage p {
-    white-space: pre-wrap;
-    line-height: 1.7;
-}
-
-.conflict-disclaimer {
+.conflict-filter-panel > p {
+    grid-column: 1 / -1;
+    margin: 0;
     color: #64748b;
-    font-size: 12px;
-    margin: 20px 0;
-    line-height: 1.6;
+    font-size: 13px;
+}
+
+.conflict-reset-filter {
+    margin-top: 12px;
+    padding: 10px 15px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    background: #ffffff;
+    color: #334155;
+    cursor: pointer;
+    font-weight: 600;
 }
 
 @media (max-width: 768px) {
-    .conflict-summary {
+    .conflict-filter-panel {
         grid-template-columns: 1fr;
     }
 
-    .conflict-comparison {
-        grid-template-columns: 1fr;
-    }
-
-    .conflict-search-footer {
-        align-items: stretch;
+    .conflict-mode-buttons {
         flex-direction: column;
-    }
-
-    .conflict-header h1 {
-        font-size: 24px;
     }
 }
