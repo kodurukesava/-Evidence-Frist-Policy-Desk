@@ -10,8 +10,6 @@ STOP_WORDS = {
     "by", "with", "from", "that", "this", "these",
     "those", "it", "its", "be", "been", "being",
     "employee", "employees", "company", "policy",
-
-    # Policy modality words are excluded from topic matching.
     "may", "can", "allowed", "permitted",
     "must", "shall", "required", "mandatory",
     "optional", "not",
@@ -57,20 +55,14 @@ AGREEMENT_OVERLAP_THRESHOLD = 0.8
 
 
 def normalize_text(text: str) -> str:
-    """Normalize text for consistent comparison."""
     return re.sub(r"\s+", " ", text.casefold()).strip()
 
 
 def extract_topic_terms(text: str) -> set[str]:
-    """Extract meaningful words while excluding common terms."""
-    words = re.findall(
-        r"\b[a-z0-9]+\b",
-        normalize_text(text),
-    )
+    words = re.findall(r"\b[a-z0-9]+\b", normalize_text(text))
 
     return {
-        word
-        for word in words
+        word for word in words
         if word not in STOP_WORDS
     }
 
@@ -79,7 +71,6 @@ def calculate_topic_overlap(
     first_terms: set[str],
     second_terms: set[str],
 ) -> dict | None:
-    """Calculate topic overlap between two sets of terms."""
 
     if not first_terms or not second_terms:
         return None
@@ -98,8 +89,6 @@ def calculate_topic_overlap(
 
 
 def detect_polarity(text: str):
-    """Identify positive or negative policy expressions."""
-
     normalized = normalize_text(text)
     detected_categories = []
 
@@ -114,9 +103,7 @@ def detect_polarity(text: str):
 
         for pattern in expressions["negative"]:
             positive_text = re.sub(
-                pattern,
-                " ",
-                positive_text,
+                pattern, " ", positive_text
             )
 
         positive_found = any(
@@ -129,7 +116,6 @@ def detect_polarity(text: str):
 
         if positive_found:
             detected_categories.append((category, "positive"))
-
         elif negative_found:
             detected_categories.append((category, "negative"))
 
@@ -140,8 +126,6 @@ def detect_polarity(text: str):
 
 
 def extract_numeric_facts(text: str) -> list[dict]:
-    """Extract numerical values with supported units."""
-
     normalized = normalize_text(text)
 
     pattern = re.compile(
@@ -176,7 +160,6 @@ def extract_numeric_facts(text: str) -> list[dict]:
 
 
 def compare_numeric_facts(first: dict, second: dict):
-    """Compare numerical facts with matching units and topics."""
 
     if first["unit"] != second["unit"]:
         return None
@@ -199,8 +182,6 @@ def compare_numeric_facts(first: dict, second: dict):
 
 
 def extract_date_facts(text: str) -> list[dict]:
-    """Extract dates written as DD Month YYYY."""
-
     normalized = normalize_text(text)
 
     pattern = re.compile(
@@ -216,10 +197,8 @@ def extract_date_facts(text: str) -> list[dict]:
 
         try:
             parsed_date = datetime.strptime(
-                match.group(0),
-                "%d %B %Y",
+                match.group(0), "%d %B %Y"
             ).date()
-
         except ValueError:
             continue
 
@@ -238,7 +217,6 @@ def extract_date_facts(text: str) -> list[dict]:
 
 
 def compare_date_facts(first: dict, second: dict):
-    """Compare dates when their surrounding topics match."""
 
     if first["value"] == second["value"]:
         return None
@@ -258,8 +236,6 @@ def compare_date_facts(first: dict, second: dict):
 
 
 def build_evidence_details(evidence: dict) -> dict:
-    """Build a consistent evidence object."""
-
     return {
         "evidence_id": evidence["evidence_id"],
         "document_id": evidence["document_id"],
@@ -278,7 +254,6 @@ def build_conflict_explanation(
     date_a=None,
     date_b=None,
 ) -> dict:
-    """Explain why two evidence passages may conflict."""
 
     content_a = evidence_a["content"]
     content_b = evidence_b["content"]
@@ -307,13 +282,8 @@ def build_conflict_explanation(
 
     elif conflict_type == "numeric":
 
-        interpretation_a = (
-            f"Passage A specifies {value_a} {unit}."
-        )
-
-        interpretation_b = (
-            f"Passage B specifies {value_b} {unit}."
-        )
+        interpretation_a = f"Passage A specifies {value_a} {unit}."
+        interpretation_b = f"Passage B specifies {value_b} {unit}."
 
         comparison = (
             f"The numerical values differ: "
@@ -327,17 +297,10 @@ def build_conflict_explanation(
 
     elif conflict_type == "date":
 
-        interpretation_a = (
-            f"Passage A specifies the date {date_a}."
-        )
+        interpretation_a = f"Passage A specifies the date {date_a}."
+        interpretation_b = f"Passage B specifies the date {date_b}."
 
-        interpretation_b = (
-            f"Passage B specifies the date {date_b}."
-        )
-
-        comparison = (
-            f"The dates differ: {date_a} versus {date_b}."
-        )
+        comparison = f"The dates differ: {date_a} versus {date_b}."
 
         reason = (
             "The passages contain different dates with "
@@ -345,7 +308,6 @@ def build_conflict_explanation(
         )
 
     else:
-
         interpretation_a = content_a
         interpretation_b = content_b
         comparison = "The passages may differ."
@@ -366,14 +328,188 @@ def build_conflict_explanation(
     }
 
 
+# ============================================================
+# DAY 43 - CONTEXT-AWARE SCOPE ANALYSIS
+# ============================================================
+
+def analyze_evidence_scope(content_a: str, content_b: str) -> dict:
+    """
+    Conservatively compare explicit population and condition
+    information in two evidence passages.
+    """
+
+    population_patterns = {
+        "employees": r"\bemployees?\b",
+        "managers": r"\bmanagers?\b",
+        "interns": r"\binterns?\b",
+        "contractors": r"\bcontractors?\b",
+        "executives": r"\bexecutives?\b",
+        "students": r"\bstudents?\b",
+        "applicants": r"\bapplicants?\b",
+        "customers": r"\bcustomers?\b",
+    }
+
+    condition_pattern = (
+        r"\bwith\b[^,.]*"
+        r"|\bwithout\b[^,.]*"
+        r"|\bsubject to\b[^,.]*"
+        r"|\bunless\b[^,.]*"
+        r"|\bonly if\b[^,.]*"
+        r"|\bprovided that\b[^,.]*"
+    )
+
+    def extract_population(text: str):
+        normalized = normalize_text(text)
+
+        matches = [
+            population
+            for population, pattern in population_patterns.items()
+            if re.search(pattern, normalized)
+        ]
+
+        return matches[0] if len(matches) == 1 else None
+
+    def extract_condition(text: str):
+        normalized = normalize_text(text)
+
+        matches = re.findall(condition_pattern, normalized)
+
+        if not matches:
+            return None
+
+        return " | ".join(
+            " ".join(match.split())
+            for match in matches
+        )
+
+    population_a = extract_population(content_a)
+    population_b = extract_population(content_b)
+
+    condition_a = extract_condition(content_a)
+    condition_b = extract_condition(content_b)
+
+    if (
+        population_a is not None
+        and population_b is not None
+        and population_a != population_b
+    ):
+        assessment = "different_population"
+        explanation = (
+            "The passages explicitly refer to different populations. "
+            "The apparent conflict may be caused by different policy scope."
+        )
+
+    elif condition_a != condition_b and (
+        condition_a is not None or condition_b is not None
+    ):
+        assessment = "different_conditions"
+        explanation = (
+            "The passages contain different or one-sided conditions. "
+            "Their applicability may depend on those conditions."
+        )
+
+    elif (
+        population_a is not None
+        and population_a == population_b
+        and condition_a == condition_b
+    ):
+        assessment = "same_scope"
+        explanation = (
+            "The passages identify the same population and no difference "
+            "in the detected conditions was found."
+        )
+
+    else:
+        assessment = "scope_uncertain"
+        explanation = (
+            "The passages do not provide enough explicit population "
+            "and condition information to establish their scope."
+        )
+
+    return {
+        "assessment": assessment,
+        "population_a": population_a,
+        "population_b": population_b,
+        "condition_a": condition_a,
+        "condition_b": condition_b,
+        "explanation": explanation,
+    }
+
+
+# ============================================================
+# DAY 43 - TRANSPARENT CONFLICT CONFIDENCE ASSESSMENT
+# ============================================================
+
+def assess_conflict_confidence(
+    topic_overlap: float,
+    scope_analysis: dict,
+) -> dict:
+    """
+    Assign a transparent heuristic confidence level.
+
+    These levels describe the strength of detected signals.
+    They are not statistical probabilities or proof of conflict.
+    """
+
+    scope = scope_analysis["assessment"]
+
+    basis = [
+        f"Topic overlap: {topic_overlap:.2f}",
+        f"Scope assessment: {scope}",
+    ]
+
+    if scope == "different_population":
+        level = "low"
+        explanation = (
+            "The passages refer to different populations. "
+            "Their apparent disagreement may be explained by "
+            "different policy applicability."
+        )
+
+    elif topic_overlap >= 0.75 and scope == "same_scope":
+        level = "high"
+        explanation = (
+            "The passages have strong topic overlap and the "
+            "detected population and conditions indicate the "
+            "same scope. This is a strong potential conflict signal."
+        )
+
+    elif topic_overlap >= 0.50:
+        level = "medium"
+        explanation = (
+            "The passages have sufficient topic overlap to "
+            "indicate a potential conflict, but their scope "
+            "or conditions require further review."
+        )
+
+    else:
+        level = "low"
+        explanation = (
+            "The topic overlap is limited, so the apparent "
+            "conflict signal requires careful verification."
+        )
+
+    return {
+        "level": level,
+        "explanation": explanation,
+        "basis": basis,
+        "limitation": (
+            "This level is a rule-based heuristic, not a "
+            "statistical probability or proof of contradiction. "
+            "It does not establish legal applicability or account "
+            "for every contextual or effective-date difference. "
+            "Review the original documents before drawing conclusions."
+        ),
+    }
+
+
 def detect_conflicts(evidence_items: list[dict]) -> dict:
     """
     Identify potential contradictions between evidence passages.
 
-    Supports opposing permission statements, opposing obligation
-    statements, conflicting numerical values, and conflicting dates.
-
-    This is rule-based screening, not proof of contradiction.
+    Includes context-aware scope analysis and transparent
+    heuristic confidence assessment. Scope differences do not
+    automatically suppress a potential conflict.
     """
 
     potential_conflicts = []
@@ -437,8 +573,7 @@ def detect_conflicts(evidence_items: list[dict]) -> dict:
             for second_fact in second_facts:
 
                 comparison = compare_numeric_facts(
-                    first_fact,
-                    second_fact,
+                    first_fact, second_fact
                 )
 
                 if comparison is None:
@@ -475,8 +610,7 @@ def detect_conflicts(evidence_items: list[dict]) -> dict:
             for second_date in second_dates:
 
                 comparison = compare_date_facts(
-                    first_date,
-                    second_date,
+                    first_date, second_date
                 )
 
                 if comparison is None:
@@ -502,6 +636,20 @@ def detect_conflicts(evidence_items: list[dict]) -> dict:
                     **explanation,
                 })
 
+    # 4. Attach scope and confidence assessments.
+
+    for conflict in potential_conflicts:
+
+        conflict["scope_analysis"] = analyze_evidence_scope(
+            conflict["evidence_a"]["content"],
+            conflict["evidence_b"]["content"],
+        )
+
+        conflict["confidence_assessment"] = assess_conflict_confidence(
+            topic_overlap=conflict["topic_overlap"],
+            scope_analysis=conflict["scope_analysis"],
+        )
+
     return {
         "total_evidence_compared": len(evidence_items),
         "potential_conflict_count": len(potential_conflicts),
@@ -515,9 +663,6 @@ def detect_agreements(evidence_items: list[dict]) -> dict:
 
     Supports matching permission statements, matching obligation
     statements, identical numerical facts, and identical dates.
-
-    Agreement detection is conservative and rule-based.
-    It does not prove identical meaning.
     """
 
     potential_agreements = []
@@ -580,9 +725,6 @@ def detect_agreements(evidence_items: list[dict]) -> dict:
                 })
 
                 policy_agreement_found = True
-
-        # Avoid counting a numerical or date detail separately
-        # when it is already part of a matching policy statement.
 
         if policy_agreement_found:
             continue

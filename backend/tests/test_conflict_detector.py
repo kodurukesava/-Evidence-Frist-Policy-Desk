@@ -410,3 +410,78 @@ def test_empty_evidence_returns_no_agreements():
 
     assert result["agreement_count"] == 0
     assert result["agreements"] == []
+
+# ============================================================
+# DAY 43 - CONTEXT-AWARE SCOPE TESTS
+# ============================================================
+
+def test_scope_analysis_identifies_same_population():
+    evidence = [
+        make_evidence(
+            "DOC-20-SEG-1",
+            "Managers may work remotely on Fridays.",
+        ),
+        make_evidence(
+            "DOC-21-SEG-1",
+            "Managers may not work remotely on Fridays.",
+        ),
+    ]
+
+    result = detect_conflicts(evidence)
+    conflict = result["conflicts"][0]
+
+    assert conflict["scope_analysis"]["assessment"] == "same_scope"
+
+
+def test_scope_analysis_identifies_different_populations():
+    evidence = [
+        make_evidence(
+            "DOC-22-SEG-1",
+            "Managers may work remotely on Fridays.",
+        ),
+        make_evidence(
+            "DOC-23-SEG-1",
+            "Interns may not work remotely on Fridays.",
+        ),
+    ]
+
+    result = detect_conflicts(evidence)
+    conflict = result["conflicts"][0]
+
+    assert conflict["scope_analysis"]["assessment"] == "different_population"
+
+
+def test_scope_analysis_identifies_different_conditions():
+    evidence = [
+        make_evidence(
+            "DOC-24-SEG-1",
+            "Employees may work remotely on Fridays with manager approval.",
+        ),
+        make_evidence(
+            "DOC-25-SEG-1",
+            "Employees may not work remotely on Fridays without manager approval.",
+        ),
+    ]
+
+    result = detect_conflicts(evidence)
+    conflict = result["conflicts"][0]
+
+    assert conflict["scope_analysis"]["assessment"] == "different_conditions"
+
+
+def test_scope_analysis_marks_unclear_population_as_uncertain():
+    evidence = [
+        make_evidence(
+            "DOC-26-SEG-1",
+            "Remote work is permitted on Fridays.",
+        ),
+        make_evidence(
+            "DOC-27-SEG-1",
+            "Remote work is not permitted on Fridays.",
+        ),
+    ]
+
+    result = detect_conflicts(evidence)
+    conflict = result["conflicts"][0]
+
+    assert conflict["scope_analysis"]["assessment"] == "scope_uncertain"

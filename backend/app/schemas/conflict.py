@@ -9,6 +9,24 @@ class ConflictEvidence(BaseModel):
     content: str
 
 
+# DAY 43 - Scope analysis
+class ScopeAnalysis(BaseModel):
+    assessment: str
+    population_a: str | None = None
+    population_b: str | None = None
+    condition_a: str | None = None
+    condition_b: str | None = None
+    explanation: str
+
+
+# DAY 43 - Transparent confidence assessment
+class ConfidenceAssessment(BaseModel):
+    level: str
+    explanation: str
+    basis: list[str]
+    limitation: str
+
+
 class PotentialConflict(BaseModel):
     conflict_type: str
     status: str
@@ -29,6 +47,9 @@ class PotentialConflict(BaseModel):
     interpretation_b: str
     comparison: str
     confidence_limitation: str
+
+    scope_analysis: ScopeAnalysis | None = None
+    confidence_assessment: ConfidenceAssessment | None = None
 
 
 class ConflictResponse(BaseModel):

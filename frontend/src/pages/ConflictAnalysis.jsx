@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import api from "../services/api";
 import "./ConflictAnalysis.css";
@@ -176,6 +177,27 @@ function ConflictAnalysis() {
         };
 
         return labels[type] || type || "Potential agreement";
+    };
+
+    const getScopeLabel = (assessment) => {
+        const labels = {
+            same_scope: "Same scope",
+            different_population: "Different population",
+            different_conditions: "Different conditions",
+            scope_uncertain: "Scope uncertain",
+        };
+
+        return labels[assessment] || "Scope not established";
+    };
+
+    const getConfidenceClass = (level) => {
+        const normalized = (level || "").toLowerCase();
+
+        if (normalized === "high") return "confidence-high";
+        if (normalized === "medium") return "confidence-medium";
+        if (normalized === "low") return "confidence-low";
+
+        return "confidence-unknown";
     };
 
     const findings =
@@ -399,18 +421,10 @@ function ConflictAnalysis() {
                                     }
                                 >
                                     <option value="all">All types</option>
-                                    <option value="permission">
-                                        Permission
-                                    </option>
-                                    <option value="obligation">
-                                        Obligation
-                                    </option>
-                                    <option value="numeric">
-                                        Numeric
-                                    </option>
-                                    <option value="date">
-                                        Date / deadline
-                                    </option>
+                                    <option value="permission">Permission</option>
+                                    <option value="obligation">Obligation</option>
+                                    <option value="numeric">Numeric</option>
+                                    <option value="date">Date / deadline</option>
                                 </select>
                             </div>
 
@@ -490,188 +504,244 @@ function ConflictAnalysis() {
                                     : "These passages appear to express matching policy information. Review the original sources before treating them as an established agreement."}
                             </p>
 
-                            {filteredFindings.map((finding, index) => (
-                                <article
-                                    className="conflict-card"
-                                    key={`${finding.evidence_a.evidence_id}-${finding.evidence_b.evidence_id}-${index}`}
-                                >
-                                    <div className="conflict-card-header">
-                                        <div>
-                                            <span className="conflict-number">
-                                                FINDING {index + 1}
-                                            </span>
+                            {filteredFindings.map((finding, index) => {
+                                const scope = finding.scope_analysis;
+                                const confidence = finding.confidence_assessment;
 
-                                            <h3>
-                                                {mode === "conflicts"
-                                                    ? getConflictLabel(
-                                                        finding.conflict_type
-                                                    )
-                                                    : getAgreementLabel(
-                                                        finding.agreement_type
-                                                    )}
-                                            </h3>
-                                        </div>
-
-                                        <span
-                                            className={
-                                                mode === "conflicts"
-                                                    ? "conflict-status"
-                                                    : "agreement-status"
-                                            }
-                                        >
-                                            {mode === "conflicts"
-                                                ? "Potential conflict"
-                                                : "Potential agreement"}
-                                        </span>
-                                    </div>
-
-                                    <div className="conflict-metrics">
-                                        <span>
-                                            Topic overlap:{" "}
-                                            {(
-                                                finding.topic_overlap * 100
-                                            ).toFixed(0)}%
-                                        </span>
-
-                                        <span>
-                                            Shared terms:{" "}
-                                            {finding.shared_terms?.join(", ") ||
-                                                "Not available"}
-                                        </span>
-                                    </div>
-
-                                    {(finding.value_a != null ||
-                                        finding.value_b != null) && (
-                                        <div className="conflict-values">
-                                            <strong>Detected values:</strong>
-                                            {" "}
-                                            A: {finding.value_a}{" "}
-                                            {finding.unit || ""}
-                                            {" | "}
-                                            B: {finding.value_b}{" "}
-                                            {finding.unit || ""}
-                                        </div>
-                                    )}
-
-                                    {(finding.date_a || finding.date_b) && (
-                                        <div className="conflict-values">
-                                            <strong>Detected dates:</strong>
-                                            {" "}
-                                            A: {finding.date_a || "N/A"}
-{" | "}
-B: {finding.date_b || "N/A"}
-                                        </div>
-                                    )}
-
-                                    <section
-                                        className={
-                                            mode === "conflicts"
-                                                ? "conflict-explanation"
-                                                : "agreement-explanation"
-                                        }
+                                return (
+                                    <article
+                                        className="conflict-card"
+                                        key={`${finding.evidence_a.evidence_id}-${finding.evidence_b.evidence_id}-${index}`}
                                     >
-                                        <h4>
-                                            {mode === "conflicts"
-                                                ? "Why this may be a conflict"
-                                                : "Why these passages may agree"}
-                                        </h4>
-
-                                        <p>{finding.reason}</p>
-
-                                        {mode === "conflicts" && (
-                                            <>
-                                                <div>
-                                                    <strong>
-                                                        Interpretation of A
-                                                    </strong>
-                                                    <p>
-                                                        {finding.interpretation_a}
-                                                    </p>
-                                                </div>
-
-                                                <div>
-                                                    <strong>
-                                                        Interpretation of B
-                                                    </strong>
-                                                    <p>
-                                                        {finding.interpretation_b}
-                                                    </p>
-                                                </div>
-
-                                                <div>
-                                                    <strong>
-                                                        Comparison
-                                                    </strong>
-                                                    <p>
-                                                        {finding.comparison}
-                                                    </p>
-                                                </div>
-                                            </>
-                                        )}
-
-                                        <div className="conflict-confidence">
-                                            <strong>
-                                                Confidence limitation
-                                            </strong>
-                                            <p>
-                                                {finding.confidence_limitation}
-                                            </p>
-                                        </div>
-                                    </section>
-
-                                    <div className="conflict-comparison">
-                                        {[
-                                            {
-                                                label: "Evidence A",
-                                                evidence: finding.evidence_a,
-                                            },
-                                            {
-                                                label: "Evidence B",
-                                                evidence: finding.evidence_b,
-                                            },
-                                        ].map(({ label, evidence }) => (
-                                            <div
-                                                className="conflict-evidence"
-                                                key={evidence.evidence_id}
-                                            >
-                                                <span className="conflict-evidence-label">
-                                                    {label}
+                                        <div className="conflict-card-header">
+                                            <div>
+                                                <span className="conflict-number">
+                                                    FINDING {index + 1}
                                                 </span>
 
-                                                <button
-                                                    type="button"
-                                                    className="conflict-evidence-id"
-                                                    onClick={() =>
-                                                        openEvidence(
-                                                            evidence.evidence_id
-                                                        )
-                                                    }
-                                                >
-                                                    {evidence.evidence_id}
-                                                </button>
-
-                                                <h4>
-                                                    {evidence.document_name}
-                                                </h4>
-
-                                                <p>{evidence.content}</p>
-
-                                                <button
-                                                    type="button"
-                                                    className="conflict-view-button"
-                                                    onClick={() =>
-                                                        openEvidence(
-                                                            evidence.evidence_id
-                                                        )
-                                                    }
-                                                >
-                                                    View original passage
-                                                </button>
+                                                <h3>
+                                                    {mode === "conflicts"
+                                                        ? getConflictLabel(finding.conflict_type)
+                                                        : getAgreementLabel(finding.agreement_type)}
+                                                </h3>
                                             </div>
-                                        ))}
-                                    </div>
-                                </article>
-                            ))}
+
+                                            <span
+                                                className={
+                                                    mode === "conflicts"
+                                                        ? "conflict-status"
+                                                        : "agreement-status"
+                                                }
+                                            >
+                                                {mode === "conflicts"
+                                                    ? "Potential conflict"
+                                                    : "Potential agreement"}
+                                            </span>
+                                        </div>
+
+                                        <div className="conflict-metrics">
+                                            <span>
+                                                Topic overlap:{" "}
+                                                {(finding.topic_overlap * 100).toFixed(0)}%
+                                            </span>
+
+                                            <span>
+                                                Shared terms:{" "}
+                                                {finding.shared_terms?.join(", ") ||
+                                                    "Not available"}
+                                            </span>
+                                        </div>
+
+                                        {(finding.value_a != null ||
+                                            finding.value_b != null) && (
+                                            <div className="conflict-values">
+                                                <strong>Detected values:</strong>{" "}
+                                                A: {finding.value_a}{" "}
+                                                {finding.unit || ""}
+                                                {" | "}
+                                                B: {finding.value_b}{" "}
+                                                {finding.unit || ""}
+                                            </div>
+                                        )}
+
+                                        {(finding.date_a || finding.date_b) && (
+                                            <div className="conflict-values">
+                                                <strong>Detected dates:</strong>{" "}
+                                                A: {finding.date_a || "N/A"}
+                                                {" | "}
+                                                B: {finding.date_b || "N/A"}
+                                            </div>
+                                        )}
+
+                                        <section
+                                            className={
+                                                mode === "conflicts"
+                                                    ? "conflict-explanation"
+                                                    : "agreement-explanation"
+                                            }
+                                        >
+                                            <h4>
+                                                {mode === "conflicts"
+                                                    ? "Why this may be a conflict"
+                                                    : "Why these passages may agree"}
+                                            </h4>
+
+                                            <p>{finding.reason}</p>
+
+                                            {mode === "conflicts" && (
+                                                <>
+                                                    <div>
+                                                        <strong>Interpretation of A</strong>
+                                                        <p>{finding.interpretation_a}</p>
+                                                    </div>
+
+                                                    <div>
+                                                        <strong>Interpretation of B</strong>
+                                                        <p>{finding.interpretation_b}</p>
+                                                    </div>
+
+                                                    <div>
+                                                        <strong>Comparison</strong>
+                                                        <p>{finding.comparison}</p>
+                                                    </div>
+
+                                                    <div className="conflict-day43-panel">
+                                                        <h4>Scope analysis</h4>
+
+                                                        {scope ? (
+                                                            <>
+                                                                <span className="scope-assessment">
+                                                                    {getScopeLabel(scope.assessment)}
+                                                                </span>
+
+                                                                <p>{scope.explanation}</p>
+
+                                                                <div className="scope-details">
+                                                                    <div>
+                                                                        <strong>Population A</strong>
+                                                                        <p>{scope.population_a || "Not identified"}</p>
+                                                                    </div>
+
+                                                                    <div>
+                                                                        <strong>Population B</strong>
+                                                                        <p>{scope.population_b || "Not identified"}</p>
+                                                                    </div>
+
+                                                                    <div>
+                                                                        <strong>Condition A</strong>
+                                                                        <p>{scope.condition_a || "Not identified"}</p>
+                                                                    </div>
+
+                                                                    <div>
+                                                                        <strong>Condition B</strong>
+                                                                        <p>{scope.condition_b || "Not identified"}</p>
+                                                                    </div>
+                                                                </div>
+                                                            </>
+                                                        ) : (
+                                                            <p>
+                                                                Scope analysis is not available for this finding.
+                                                            </p>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="conflict-day43-panel">
+                                                        <h4>Confidence assessment</h4>
+
+                                                        {confidence ? (
+                                                            <>
+                                                                <span
+                                                                    className={`confidence-level ${getConfidenceClass(confidence.level)}`}
+                                                                >
+                                                                    {confidence.level || "Unknown"} confidence
+                                                                </span>
+
+                                                                <p>{confidence.explanation}</p>
+
+                                                                <strong>Assessment basis</strong>
+
+                                                                {confidence.basis?.length > 0 ? (
+                                                                    <ul className="confidence-basis">
+                                                                        {confidence.basis.map((item, basisIndex) => (
+                                                                            <li key={basisIndex}>
+                                                                                {item}
+                                                                            </li>
+                                                                        ))}
+                                                                    </ul>
+                                                                ) : (
+                                                                    <p>Assessment basis not provided.</p>
+                                                                )}
+
+                                                                <div className="confidence-limitation">
+                                                                    <strong>Important limitation</strong>
+                                                                    <p>{confidence.limitation}</p>
+                                                                </div>
+                                                            </>
+                                                        ) : (
+                                                            <p>
+                                                                Confidence assessment is not available for this finding.
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                </>
+                                            )}
+
+                                            <div className="conflict-confidence">
+                                                <strong>Detection limitation</strong>
+                                                <p>
+                                                    {finding.confidence_limitation}
+                                                </p>
+                                            </div>
+                                        </section>
+
+                                        <div className="conflict-comparison">
+                                            {[
+                                                {
+                                                    label: "Evidence A",
+                                                    evidence: finding.evidence_a,
+                                                },
+                                                {
+                                                    label: "Evidence B",
+                                                    evidence: finding.evidence_b,
+                                                },
+                                            ].map(({ label, evidence }) => (
+                                                <div
+                                                    className="conflict-evidence"
+                                                    key={evidence.evidence_id}
+                                                >
+                                                    <span className="conflict-evidence-label">
+                                                        {label}
+                                                    </span>
+
+                                                    <button
+                                                        type="button"
+                                                        className="conflict-evidence-id"
+                                                        onClick={() =>
+                                                            openEvidence(evidence.evidence_id)
+                                                        }
+                                                    >
+                                                        {evidence.evidence_id}
+                                                    </button>
+
+                                                    <h4>{evidence.document_name}</h4>
+
+                                                    <p>{evidence.content}</p>
+
+                                                    <button
+                                                        type="button"
+                                                        className="conflict-view-button"
+                                                        onClick={() =>
+                                                            openEvidence(evidence.evidence_id)
+                                                        }
+                                                    >
+                                                        View original passage
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </article>
+                                );
+                            })}
                         </section>
                     )}
                 </>
@@ -706,16 +776,13 @@ B: {finding.date_b || "N/A"}
 
                     {selectedEvidence && !loadingEvidence && (
                         <>
-                            <strong>
-                                {selectedEvidence.evidence_id}
-                            </strong>
+                            <strong>{selectedEvidence.evidence_id}</strong>
 
                             <h3>{selectedEvidence.document_name}</h3>
 
                             <div className="conflict-source-metadata">
                                 <span>
-                                    Version:{" "}
-                                    {selectedEvidence.version_number}
+                                    Version: {selectedEvidence.version_number}
                                 </span>
 
                                 <span>
@@ -725,20 +792,17 @@ B: {finding.date_b || "N/A"}
                                 </span>
 
                                 <span>
-                                    Segment:{" "}
-                                    {selectedEvidence.segment_index}
+                                    Segment: {selectedEvidence.segment_index}
                                 </span>
 
                                 <span>
-                                    Type:{" "}
-                                    {selectedEvidence.segment_type}
+                                    Type: {selectedEvidence.segment_type}
                                 </span>
                             </div>
 
                             {selectedEvidence.section_title && (
                                 <p>
-                                    Section:{" "}
-                                    {selectedEvidence.section_title}
+                                    Section: {selectedEvidence.section_title}
                                 </p>
                             )}
 
