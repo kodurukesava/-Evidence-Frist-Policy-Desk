@@ -411,6 +411,7 @@ def test_empty_evidence_returns_no_agreements():
     assert result["agreement_count"] == 0
     assert result["agreements"] == []
 
+
 # ============================================================
 # DAY 43 - CONTEXT-AWARE SCOPE TESTS
 # ============================================================
@@ -486,6 +487,7 @@ def test_scope_analysis_marks_unclear_population_as_uncertain():
 
     assert conflict["scope_analysis"]["assessment"] == "scope_uncertain"
 
+
 # ============================================================
 # DAY 44 - SEVERITY AND RESOLUTION TESTS
 # ============================================================
@@ -510,6 +512,7 @@ def test_conflict_contains_severity_assessment():
         "low", "medium", "high", "critical"
     ]
 
+
 def test_conflict_contains_practical_impact():
     evidence = [
         make_evidence(
@@ -527,6 +530,7 @@ def test_conflict_contains_practical_impact():
 
     assert "practical_impact" in conflict
     assert conflict["practical_impact"]["explanation"]
+
 
 def test_conflict_contains_evidence_grounded_recommendation():
     evidence = [
@@ -548,6 +552,7 @@ def test_conflict_contains_evidence_grounded_recommendation():
     assert "DOC-44-SEG-1" in recommendation["evidence_ids"]
     assert "DOC-45-SEG-1" in recommendation["evidence_ids"]
     assert recommendation["decision_status"] == "requires_authorized_review"
+
 
 def test_severity_and_confidence_are_separate_assessments():
     evidence = [
@@ -571,3 +576,189 @@ def test_severity_and_confidence_are_separate_assessments():
     assert confidence["level"] in ["low", "medium", "high"]
     assert severity["explanation"]
     assert confidence["explanation"]
+
+
+# ============================================================
+# DAY 45 - EXPLANATION TRACEABILITY TESTS
+# ============================================================
+
+def test_conflict_contains_explanation_trace():
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Employees may work remotely on Fridays.",
+        ),
+        make_evidence(
+            "DOC-2-SEG-1",
+            "Employees may not work remotely on Fridays.",
+        ),
+    ]
+
+    result = detect_conflicts(evidence)
+    conflict = result["conflicts"][0]
+
+    assert "explanation_trace" in conflict
+    assert conflict["explanation_trace"] is not None
+
+
+def test_explanation_trace_records_both_evidence_ids():
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Employees may work remotely on Fridays.",
+        ),
+        make_evidence(
+            "DOC-2-SEG-1",
+            "Employees may not work remotely on Fridays.",
+        ),
+    ]
+
+    result = detect_conflicts(evidence)
+    trace = result["conflicts"][0]["explanation_trace"]
+
+    assert trace["evidence_ids"] == [
+        "DOC-1-SEG-1",
+        "DOC-2-SEG-1",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("content_a", "content_b", "expected_method"),
+    [
+        (
+            "Employees may work remotely on Fridays.",
+            "Employees may not work remotely on Fridays.",
+            "opposing_permission_polarity",
+        ),
+        (
+            "Employees must submit expense reports within 30 days.",
+            "Employees must not submit expense reports within 30 days.",
+            "opposing_obligation_polarity",
+        ),
+        (
+            "Employees may claim 10 days of leave.",
+            "Employees may claim 20 days of leave.",
+            "different_numeric_values",
+        ),
+        (
+            "Applications must be submitted by 10 March 2026.",
+            "Applications must be submitted by 20 March 2026.",
+            "different_dates",
+        ),
+    ],
+)
+def test_explanation_trace_records_detection_method(
+    content_a,
+    content_b,
+    expected_method,
+):
+    evidence = [
+        make_evidence("DOC-1-SEG-1", content_a),
+        make_evidence("DOC-2-SEG-1", content_b),
+    ]
+
+    result = detect_conflicts(evidence)
+
+    assert result["potential_conflict_count"] == 1
+
+    trace = result["conflicts"][0]["explanation_trace"]
+
+    assert trace["detection_method"] == expected_method
+
+
+def test_explanation_trace_includes_scope_and_confidence():
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Employees may work remotely on Fridays.",
+        ),
+        make_evidence(
+            "DOC-2-SEG-1",
+            "Employees may not work remotely on Fridays.",
+        ),
+    ]
+
+    result = detect_conflicts(evidence)
+    conflict = result["conflicts"][0]
+    trace = conflict["explanation_trace"]
+
+    assert trace["scope_consideration"] == (
+        conflict["scope_analysis"]["explanation"]
+    )
+
+    assert trace["confidence_consideration"] == (
+        conflict["confidence_assessment"]["explanation"]
+    )
+
+
+def test_explanation_trace_requires_evidence_ids():
+    from backend.app.services.conflict_detector import (
+        build_explanation_trace,
+    )
+
+    conflict = {
+        "conflict_type": "permission",
+        "evidence_a": {"evidence_id": "DOC-1-SEG-1"},
+        "evidence_b": {},
+    }
+
+    with pytest.raises(ValueError, match="two valid evidence IDs"):
+        build_explanation_trace(conflict)
+
+
+def test_explanation_trace_rejects_unsupported_conflict_type():
+    from backend.app.services.conflict_detector import (
+        build_explanation_trace,
+    )
+
+    conflict = {
+        "conflict_type": "unsupported",
+        "evidence_a": {"evidence_id": "DOC-1-SEG-1"},
+        "evidence_b": {"evidence_id": "DOC-2-SEG-1"},
+    }
+
+    with pytest.raises(ValueError, match="Unsupported conflict type"):
+        build_explanation_trace(conflict)
+
+
+def test_explanation_trace_id_is_deterministic():
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Employees may work remotely on Fridays.",
+        ),
+        make_evidence(
+            "DOC-2-SEG-1",
+            "Employees may not work remotely on Fridays.",
+        ),
+    ]
+
+    first_result = detect_conflicts(evidence)
+    second_result = detect_conflicts(evidence)
+
+    first_trace_id = (
+        first_result["conflicts"][0]["explanation_trace"]["trace_id"]
+    )
+    second_trace_id = (
+        second_result["conflicts"][0]["explanation_trace"]["trace_id"]
+    )
+
+    assert first_trace_id == second_trace_id
+
+
+def test_explanation_trace_requires_manual_verification():
+    evidence = [
+        make_evidence(
+            "DOC-1-SEG-1",
+            "Employees may work remotely on Fridays.",
+        ),
+        make_evidence(
+            "DOC-2-SEG-1",
+            "Employees may not work remotely on Fridays.",
+        ),
+    ]
+
+    result = detect_conflicts(evidence)
+    trace = result["conflicts"][0]["explanation_trace"]
+
+    assert trace["verification_required"] is True

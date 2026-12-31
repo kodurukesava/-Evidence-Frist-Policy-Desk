@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import api from "../services/api";
 import "./ConflictAnalysis.css";
 
@@ -22,6 +22,7 @@ function ConflictAnalysis() {
     const [loadingEvidence, setLoadingEvidence] = useState(false);
     const [evidenceError, setEvidenceError] = useState("");
 
+    // Load available workspaces.
     useEffect(() => {
         const loadWorkspaces = async () => {
             try {
@@ -46,6 +47,7 @@ function ConflictAnalysis() {
         loadWorkspaces();
     }, []);
 
+    // Clear the current analysis.
     const clearAnalysis = () => {
         setResult(null);
         setSelectedEvidence(null);
@@ -55,11 +57,13 @@ function ConflictAnalysis() {
         setDocumentFilter("all");
     };
 
+    // Handle workspace selection.
     const handleWorkspaceChange = (value) => {
         setWorkspaceId(value);
         clearAnalysis();
     };
 
+    // Handle analysis mode selection.
     const handleModeChange = (value) => {
         setMode(value);
         clearAnalysis();
@@ -71,6 +75,7 @@ function ConflictAnalysis() {
         );
     };
 
+    // DAY 45: Analyze conflicts or agreements.
     const analyzeEvidence = async (event) => {
         event.preventDefault();
 
@@ -87,9 +92,9 @@ function ConflictAnalysis() {
         setDocumentFilter("all");
 
         const endpoint =
-            mode === "conflicts"
-                ? `/evidence/conflicts/${workspaceId}`
-                : `/evidence/agreements/${workspaceId}`;
+    mode === "conflicts"
+        ? "/evidence/conflicts/" + workspaceId
+        : "/evidence/agreements/" + workspaceId;
 
         try {
             const response = await api.get(endpoint, {
@@ -101,14 +106,15 @@ function ConflictAnalysis() {
             setResult(response.data);
         } catch (err) {
             setError(
-                err.response?.data?.detail ||
-                `Unable to analyze potential ${mode}.`
-            );
+    err.response?.data?.detail ||
+    "Unable to analyze potential " + mode + "."
+);
         } finally {
             setSearching(false);
         }
     };
 
+    // Open the original evidence passage.
     const openEvidence = async (evidenceId) => {
         const match = /^DOC-(\d+)-VER-(\d+)-SEG-(\d+)$/.exec(
             evidenceId
@@ -151,11 +157,13 @@ function ConflictAnalysis() {
         }
     };
 
+    // Close the original evidence viewer.
     const closeEvidence = () => {
         setSelectedEvidence(null);
         setEvidenceError("");
     };
 
+    // Conflict labels.
     const getConflictLabel = (type) => {
         const labels = {
             permission: "Permission conflict",
@@ -167,6 +175,7 @@ function ConflictAnalysis() {
         return labels[type] || type || "Potential conflict";
     };
 
+    // Agreement labels.
     const getAgreementLabel = (type) => {
         const labels = {
             permission: "Permission agreement",
@@ -178,6 +187,7 @@ function ConflictAnalysis() {
         return labels[type] || type || "Potential agreement";
     };
 
+    // Scope assessment labels.
     const getScopeLabel = (assessment) => {
         const labels = {
             same_scope: "Same scope",
@@ -189,6 +199,7 @@ function ConflictAnalysis() {
         return labels[assessment] || "Scope not established";
     };
 
+    // Confidence styling.
     const getConfidenceClass = (level) => {
         const normalized = (level || "").toLowerCase();
 
@@ -199,7 +210,7 @@ function ConflictAnalysis() {
         return "confidence-unknown";
     };
 
-    // DAY 44: Normalize severity values for display.
+    // DAY 44: Severity styling.
     const getSeverityClass = (level) => {
         const normalized = (level || "").toLowerCase();
 
@@ -212,10 +223,19 @@ function ConflictAnalysis() {
         return "severity-unknown";
     };
 
+    // Format recommendation decision status.
     const formatDecisionStatus = (status) => {
         return (status || "review required").replace(/_/g, " ");
     };
 
+    // DAY 45: Format detection method.
+    const formatDetectionMethod = (method) => {
+        return (method || "Not available")
+            .replace(/_/g, " ")
+            .replace(/\b\w/g, (character) => character.toUpperCase());
+    };
+
+    // Select findings based on the current analysis mode.
     const findings =
         mode === "conflicts"
             ? result?.conflicts || []
@@ -226,15 +246,19 @@ function ConflictAnalysis() {
             ? finding.conflict_type
             : finding.agreement_type;
 
+    // Get unique document names.
     const documentNames = [
         ...new Set(
-            findings.flatMap((finding) => [
-                finding.evidence_a?.document_name,
-                finding.evidence_b?.document_name,
-            ]).filter(Boolean)
+            findings
+                .flatMap((finding) => [
+                    finding.evidence_a?.document_name,
+                    finding.evidence_b?.document_name,
+                ])
+                .filter(Boolean)
         ),
     ].sort();
 
+    // Apply type and document filters.
     const filteredFindings = findings.filter((finding) => {
         const matchesType =
             typeFilter === "all" ||
@@ -260,7 +284,7 @@ function ConflictAnalysis() {
                         EVIDENCE-FIRST POLICY DESK
                     </span>
 
-                    <h1>Evidence Comparison & Analysis</h1>
+                    <h1>Evidence Comparison &amp; Analysis</h1>
 
                     <p>
                         Compare evidence passages to identify potential
@@ -269,6 +293,7 @@ function ConflictAnalysis() {
                 </div>
             </header>
 
+            {/* Workspace and analysis selection */}
             <section className="conflict-search-panel">
                 <div className="conflict-workspace-row">
                     <label htmlFor="conflict-workspace">
@@ -380,18 +405,21 @@ function ConflictAnalysis() {
                 </form>
             </section>
 
+            {/* Error message */}
             {error && (
                 <div className="conflict-error" role="alert">
                     {error}
                 </div>
             )}
 
+            {/* Loading message */}
             {searching && (
                 <div className="conflict-loading">
                     Comparing retrieved evidence passages...
                 </div>
             )}
 
+            {/* Analysis results */}
             {result && !searching && (
                 <>
                     <section className="conflict-summary">
@@ -422,6 +450,7 @@ function ConflictAnalysis() {
                         </div>
                     </section>
 
+                    {/* Finding filters */}
                     {findings.length > 0 && (
                         <section className="conflict-filter-panel">
                             <div>
@@ -473,6 +502,7 @@ function ConflictAnalysis() {
                         </section>
                     )}
 
+                    {/* Empty states */}
                     {findings.length === 0 ? (
                         <section className="conflict-empty">
                             <h2>
@@ -490,6 +520,7 @@ function ConflictAnalysis() {
                     ) : filteredFindings.length === 0 ? (
                         <section className="conflict-empty">
                             <h2>No findings match these filters</h2>
+
                             <p>
                                 Change the type or document filter to see
                                 other findings.
@@ -524,11 +555,15 @@ function ConflictAnalysis() {
                                 const scope = finding.scope_analysis;
                                 const confidence = finding.confidence_assessment;
 
-                                // DAY 44: Read the new backend assessments.
+                                // DAY 44: Assessments.
                                 const severity = finding.severity_assessment;
                                 const impact = finding.practical_impact;
                                 const recommendation =
                                     finding.resolution_recommendation;
+
+                                // DAY 45: Explanation trace.
+                                const explanationTrace =
+                                    finding.explanation_trace;
 
                                 return (
                                     <article
@@ -708,9 +743,7 @@ function ConflictAnalysis() {
                                                         )}
                                                     </div>
 
-                                                    {/* =================================================
-                                                        DAY 44: SEVERITY ASSESSMENT
-                                                    ================================================= */}
+                                                    {/* DAY 44: Severity assessment */}
                                                     <div className="conflict-day44-panel">
                                                         <h4>Severity assessment</h4>
 
@@ -752,9 +785,7 @@ function ConflictAnalysis() {
                                                         )}
                                                     </div>
 
-                                                    {/* =================================================
-                                                        DAY 44: PRACTICAL IMPACT
-                                                    ================================================= */}
+                                                    {/* DAY 44: Practical impact */}
                                                     <div className="conflict-day44-panel">
                                                         <h4>Practical impact</h4>
 
@@ -801,9 +832,7 @@ function ConflictAnalysis() {
                                                         )}
                                                     </div>
 
-                                                    {/* =================================================
-                                                        DAY 44: RESOLUTION RECOMMENDATION
-                                                    ================================================= */}
+                                                    {/* DAY 44: Resolution recommendation */}
                                                     <div className="conflict-day44-panel">
                                                         <h4>Resolution recommendation</h4>
 
@@ -853,6 +882,143 @@ function ConflictAnalysis() {
                                                             </p>
                                                         )}
                                                     </div>
+
+                                                    {/* DAY 45: Explanation traceability */}
+                                                    <section className="conflict-day45-panel">
+                                                        <div className="day45-trace-header">
+                                                            <div>
+                                                                <span className="day45-trace-eyebrow">
+                                                                    DAY 45 {"\u00B7"} AUDIT TRACE
+                                                                </span>
+
+                                                                <h4>
+                                                                    Explanation traceability
+                                                                </h4>
+                                                            </div>
+
+                                                            <span className="day45-verification-status">
+                                                                Verification required
+                                                            </span>
+                                                        </div>
+
+                                                        {explanationTrace ? (
+                                                            <>
+                                                                <div className="day45-trace-metadata">
+                                                                    <div>
+                                                                        <strong>Trace ID</strong>
+                                                                        <p>
+                                                                            {explanationTrace.trace_id}
+                                                                        </p>
+                                                                    </div>
+
+                                                                    <div>
+                                                                        <strong>Detection method</strong>
+                                                                        <p>
+                                                                            {formatDetectionMethod(
+                                                                                explanationTrace.detection_method
+                                                                            )}
+                                                                        </p>
+                                                                    </div>
+                                                                </div>
+
+                                                                <div className="day45-trace-section">
+                                                                    <strong>Source evidence</strong>
+
+                                                                    {explanationTrace.evidence_ids?.length > 0 ? (
+                                                                        <div className="day45-trace-evidence">
+                                                                            {explanationTrace.evidence_ids.map(
+                                                                                (evidenceId, evidenceIndex) => (
+                                                                                    <span
+                                                                                        className="day45-evidence-item"
+                                                                                        key={evidenceId}
+                                                                                    >
+                                                                                        {evidenceIndex > 0 && (
+                                                                                            <span className="day45-evidence-separator">
+                                                                                                ,
+                                                                                            </span>
+                                                                                        )}
+
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            onClick={() =>
+                                                                                                openEvidence(evidenceId)
+                                                                                            }
+                                                                                        >
+                                                                                            {evidenceId}
+                                                                                        </button>
+                                                                                    </span>
+                                                                                )
+                                                                            )}
+                                                                        </div>
+                                                                    ) : (
+                                                                        <p>
+                                                                            Evidence IDs are not available.
+                                                                        </p>
+                                                                    )}
+                                                                </div>
+
+                                                                <div className="day45-trace-section">
+                                                                    <strong>Comparison basis</strong>
+
+                                                                    {explanationTrace.comparison_basis?.length > 0 ? (
+                                                                        <ul>
+                                                                            {explanationTrace.comparison_basis.map(
+                                                                                (item, traceIndex) => (
+                                                                                    <li key={traceIndex}>
+                                                                                        {item}
+                                                                                    </li>
+                                                                                )
+                                                                            )}
+                                                                        </ul>
+                                                                    ) : (
+                                                                        <p>
+                                                                            Comparison details are not available.
+                                                                        </p>
+                                                                    )}
+                                                                </div>
+
+                                                                <div className="day45-trace-considerations">
+                                                                    <div>
+                                                                        <strong>
+                                                                            Scope consideration
+                                                                        </strong>
+
+                                                                        <p>
+                                                                            {explanationTrace.scope_consideration ||
+                                                                                "Scope consideration is unavailable."}
+                                                                        </p>
+                                                                    </div>
+
+                                                                    <div>
+                                                                        <strong>
+                                                                            Confidence consideration
+                                                                        </strong>
+
+                                                                        <p>
+                                                                            {explanationTrace.confidence_consideration ||
+                                                                                "Confidence consideration is unavailable."}
+                                                                        </p>
+                                                                    </div>
+                                                                </div>
+
+                                                                <div className="day45-trace-notice">
+                                                                    <strong>
+                                                                        Human verification required
+                                                                    </strong>
+
+                                                                    <p>
+                                                                        {explanationTrace.verification_required
+                                                                            ? "This trace documents how the potential conflict was identified. Review the original evidence and obtain authorized human review before making a policy decision."
+                                                                            : "Verification status was not marked as required. Review the original evidence before making any policy decision."}
+                                                                    </p>
+                                                                </div>
+                                                            </>
+                                                        ) : (
+                                                            <p>
+                                                                Explanation traceability information is not available for this finding.
+                                                            </p>
+                                                        )}
+                                                    </section>
                                                 </>
                                             )}
 
@@ -864,6 +1030,7 @@ function ConflictAnalysis() {
                                             </div>
                                         </section>
 
+                                        {/* Original evidence comparison */}
                                         <div className="conflict-comparison">
                                             {[
                                                 {
@@ -917,6 +1084,7 @@ function ConflictAnalysis() {
                 </>
             )}
 
+            {/* Original source evidence viewer */}
             {(loadingEvidence || evidenceError || selectedEvidence) && (
                 <section className="conflict-source-viewer">
                     <div className="conflict-source-header">
@@ -985,6 +1153,7 @@ function ConflictAnalysis() {
                 </section>
             )}
 
+            {/* Analysis disclaimer */}
             <p className="conflict-disclaimer">
                 {mode === "conflicts"
                     ? "Conflict detection uses rule-based screening. A potential conflict is not proof of a semantic contradiction."

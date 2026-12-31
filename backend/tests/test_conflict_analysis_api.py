@@ -110,6 +110,31 @@ def test_owner_can_get_potential_conflicts(
         result["conflicts"][0]["evidence_b"]["evidence_id"]
         == "DOC-2-VER-1-SEG-2"
     )
+    # DAY 45 - Explanation traceability API assertions
+
+    conflict = result["conflicts"][0]
+    trace = conflict["explanation_trace"]
+
+    assert trace is not None
+
+    assert trace["trace_id"]
+    assert trace["detection_method"] == "opposing_permission_polarity"
+
+    assert trace["evidence_ids"] == [
+        "DOC-1-VER-1-SEG-1",
+        "DOC-2-VER-1-SEG-2",
+    ]
+
+    assert trace["comparison_basis"]
+    assert trace["scope_consideration"]
+    assert trace["confidence_consideration"]
+
+    assert trace["verification_required"] is True
+
+    assert (
+        conflict["resolution_recommendation"]["decision_status"]
+        == "requires_authorized_review"
+    )
 
 
 def test_unauthenticated_user_cannot_get_conflicts(

@@ -378,3 +378,160 @@
     margin-bottom: 0;
     color: #7c2d12;
 }
+
+/* ==================================================
+   DAY 45 - Explanation Traceability
+================================================== */
+
+.conflict-day45-panel {
+    margin-top: 20px;
+    padding: 20px;
+    border: 1px solid #bfdbfe;
+    border-radius: 10px;
+    background: #f8fafc;
+}
+
+.day45-trace-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.day45-trace-header h4 {
+    margin: 5px 0 0;
+    color: #0f172a;
+}
+
+.day45-trace-eyebrow {
+    color: #1d4ed8;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+}
+
+.day45-verification-status {
+    padding: 7px 11px;
+    border: 1px solid #fcd34d;
+    border-radius: 6px;
+    background: #fef3c7;
+    color: #92400e;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+}
+
+.day45-trace-metadata {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.day45-trace-metadata > div,
+.day45-trace-considerations > div {
+    min-width: 0;
+    padding: 13px;
+    border: 1px solid #e2e8f0;
+    border-radius: 7px;
+    background: #ffffff;
+}
+
+.conflict-day45-panel strong {
+    display: block;
+    margin-bottom: 7px;
+    color: #334155;
+    font-size: 13px;
+}
+
+.conflict-day45-panel p,
+.conflict-day45-panel li {
+    color: #475569;
+    font-size: 13px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+.day45-trace-metadata p {
+    margin: 0;
+    font-family: monospace;
+}
+
+.day45-trace-section {
+    margin-top: 17px;
+    padding: 14px;
+    border: 1px solid #e2e8f0;
+    border-radius: 7px;
+    background: #ffffff;
+}
+
+.day45-trace-section ul {
+    margin: 8px 0 0;
+    padding-left: 22px;
+}
+
+.day45-trace-section li {
+    margin-bottom: 7px;
+}
+
+.day45-trace-evidence {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+}
+
+.day45-trace-evidence button {
+    padding: 8px 11px;
+    border: 1px solid #bfdbfe;
+    border-radius: 6px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-family: monospace;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.day45-trace-evidence button:hover {
+    background: #dbeafe;
+}
+
+.day45-trace-considerations {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 17px;
+}
+
+.day45-trace-considerations p {
+    margin: 0;
+}
+
+.day45-trace-notice {
+    margin-top: 17px;
+    padding: 14px;
+    border: 1px solid #fed7aa;
+    border-radius: 7px;
+    background: #fff7ed;
+}
+
+.day45-trace-notice strong {
+    color: #9a3412;
+}
+
+.day45-trace-notice p {
+    margin: 0;
+    color: #7c2d12;
+}
+
+@media (max-width: 768px) {
+    .day45-trace-metadata,
+    .day45-trace-considerations {
+        grid-template-columns: 1fr;
+    }
+
+    .day45-trace-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}

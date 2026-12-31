@@ -501,7 +501,98 @@ def assess_conflict_confidence(
             "Review the original documents before drawing conclusions."
         ),
     }
+# ============================================================
+# DAY 45 - EXPLANATION TRACEABILITY
+# ============================================================
 
+def build_explanation_trace(conflict: dict) -> dict:
+    """
+    Build a deterministic audit trace from the detected conflict.
+
+    The trace records the source evidence, detection method,
+    comparison basis, scope and confidence limitations.
+
+    It does not establish policy authority or make a final
+    policy decision.
+    """
+
+    evidence_a = conflict.get("evidence_a", {})
+    evidence_b = conflict.get("evidence_b", {})
+
+    evidence_id_a = evidence_a.get("evidence_id")
+    evidence_id_b = evidence_b.get("evidence_id")
+
+    if not evidence_id_a or not evidence_id_b:
+        raise ValueError(
+            "Explanation trace requires two valid evidence IDs."
+        )
+
+    conflict_type = conflict.get("conflict_type")
+
+    detection_methods = {
+        "permission": "opposing_permission_polarity",
+        "obligation": "opposing_obligation_polarity",
+        "numeric": "different_numeric_values",
+        "date": "different_dates",
+    }
+
+    detection_method = detection_methods.get(conflict_type)
+
+    if detection_method is None:
+        raise ValueError(
+            "Unsupported conflict type for explanation trace."
+        )
+
+    comparison_basis = [
+        f"Conflict type: {conflict_type}",
+        f"Shared topic terms: {', '.join(conflict.get('shared_terms', []))}",
+        f"Topic overlap: {conflict.get('topic_overlap', 0)}",
+        conflict.get("comparison", ""),
+    ]
+
+    if conflict_type == "numeric":
+        comparison_basis.append(
+            f"Compared values: {conflict.get('value_a')} "
+            f"and {conflict.get('value_b')} "
+            f"{conflict.get('unit') or ''}".strip()
+        )
+
+    elif conflict_type == "date":
+        comparison_basis.append(
+            f"Compared dates: {conflict.get('date_a')} "
+            f"and {conflict.get('date_b')}"
+        )
+
+    scope_analysis = conflict.get("scope_analysis") or {}
+    confidence_assessment = conflict.get(
+        "confidence_assessment"
+    ) or {}
+
+    scope_consideration = (
+        scope_analysis.get("explanation")
+        or "Scope analysis is unavailable; scope equivalence "
+           "has not been established."
+    )
+
+    confidence_consideration = (
+        confidence_assessment.get("explanation")
+        or "Confidence assessment is unavailable."
+    )
+
+    return {
+        "trace_id": (
+            f"TRACE-{evidence_id_a}-{evidence_id_b}-{conflict_type}"
+        ),
+        "detection_method": detection_method,
+        "evidence_ids": [
+            evidence_id_a,
+            evidence_id_b,
+        ],
+        "comparison_basis": comparison_basis,
+        "scope_consideration": scope_consideration,
+        "confidence_consideration": confidence_consideration,
+        "verification_required": True,
+    }
 
 def detect_conflicts(evidence_items: list[dict]) -> dict:
     """
@@ -681,6 +772,11 @@ def detect_conflicts(evidence_items: list[dict]) -> dict:
                 conflict_type=conflict["conflict_type"],
                 scope_analysis=conflict["scope_analysis"],
             )
+        )
+        # 8. DAY 45 - Attach explanation traceability.
+
+        conflict["explanation_trace"] = (
+            build_explanation_trace(conflict)
         )
 
     return {

@@ -25,6 +25,8 @@ class ConfidenceAssessment(BaseModel):
     explanation: str
     basis: list[str]
     limitation: str
+
+
 # DAY 44 - Conflict severity assessment
 class SeverityAssessment(BaseModel):
     level: str
@@ -48,11 +50,25 @@ class ResolutionRecommendation(BaseModel):
     decision_status: str
     limitation: str
 
+
+# DAY 45 - Explanation traceability
+class ExplanationTrace(BaseModel):
+    trace_id: str
+    detection_method: str
+    evidence_ids: list[str]
+    comparison_basis: list[str]
+    scope_consideration: str
+    confidence_consideration: str
+    verification_required: bool
+
+
 class PotentialConflict(BaseModel):
     conflict_type: str
     status: str
+
     evidence_a: ConflictEvidence
     evidence_b: ConflictEvidence
+
     shared_terms: list[str]
     topic_overlap: float
 
@@ -77,6 +93,9 @@ class PotentialConflict(BaseModel):
     severity_assessment: SeverityAssessment | None = None
     practical_impact: PracticalImpact | None = None
     resolution_recommendation: ResolutionRecommendation | None = None
+
+    # DAY 45
+    explanation_trace: ExplanationTrace | None = None
 
 
 class ConflictResponse(BaseModel):
