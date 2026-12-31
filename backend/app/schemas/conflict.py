@@ -25,7 +25,28 @@ class ConfidenceAssessment(BaseModel):
     explanation: str
     basis: list[str]
     limitation: str
+# DAY 44 - Conflict severity assessment
+class SeverityAssessment(BaseModel):
+    level: str
+    explanation: str
+    basis: list[str]
+    limitation: str
 
+
+# DAY 44 - Practical impact explanation
+class PracticalImpact(BaseModel):
+    explanation: str
+    potential_consequences: list[str]
+    evidence_ids: list[str]
+    limitation: str
+
+
+# DAY 44 - Evidence-grounded resolution recommendation
+class ResolutionRecommendation(BaseModel):
+    steps: list[str]
+    evidence_ids: list[str]
+    decision_status: str
+    limitation: str
 
 class PotentialConflict(BaseModel):
     conflict_type: str
@@ -48,8 +69,14 @@ class PotentialConflict(BaseModel):
     comparison: str
     confidence_limitation: str
 
+    # DAY 43
     scope_analysis: ScopeAnalysis | None = None
     confidence_assessment: ConfidenceAssessment | None = None
+
+    # DAY 44
+    severity_assessment: SeverityAssessment | None = None
+    practical_impact: PracticalImpact | None = None
+    resolution_recommendation: ResolutionRecommendation | None = None
 
 
 class ConflictResponse(BaseModel):

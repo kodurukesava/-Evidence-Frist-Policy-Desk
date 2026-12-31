@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import api from "../services/api";
 import "./ConflictAnalysis.css";
@@ -198,6 +197,23 @@ function ConflictAnalysis() {
         if (normalized === "low") return "confidence-low";
 
         return "confidence-unknown";
+    };
+
+    // DAY 44: Normalize severity values for display.
+    const getSeverityClass = (level) => {
+        const normalized = (level || "").toLowerCase();
+
+        if (
+            ["low", "medium", "high", "critical"].includes(normalized)
+        ) {
+            return `severity-${normalized}`;
+        }
+
+        return "severity-unknown";
+    };
+
+    const formatDecisionStatus = (status) => {
+        return (status || "review required").replace(/_/g, " ");
     };
 
     const findings =
@@ -508,6 +524,12 @@ function ConflictAnalysis() {
                                 const scope = finding.scope_analysis;
                                 const confidence = finding.confidence_assessment;
 
+                                // DAY 44: Read the new backend assessments.
+                                const severity = finding.severity_assessment;
+                                const impact = finding.practical_impact;
+                                const recommendation =
+                                    finding.resolution_recommendation;
+
                                 return (
                                     <article
                                         className="conflict-card"
@@ -605,6 +627,7 @@ function ConflictAnalysis() {
                                                         <p>{finding.comparison}</p>
                                                     </div>
 
+                                                    {/* DAY 43: Scope analysis */}
                                                     <div className="conflict-day43-panel">
                                                         <h4>Scope analysis</h4>
 
@@ -645,6 +668,7 @@ function ConflictAnalysis() {
                                                         )}
                                                     </div>
 
+                                                    {/* DAY 43: Confidence assessment */}
                                                     <div className="conflict-day43-panel">
                                                         <h4>Confidence assessment</h4>
 
@@ -680,6 +704,152 @@ function ConflictAnalysis() {
                                                         ) : (
                                                             <p>
                                                                 Confidence assessment is not available for this finding.
+                                                            </p>
+                                                        )}
+                                                    </div>
+
+                                                    {/* =================================================
+                                                        DAY 44: SEVERITY ASSESSMENT
+                                                    ================================================= */}
+                                                    <div className="conflict-day44-panel">
+                                                        <h4>Severity assessment</h4>
+
+                                                        {severity ? (
+                                                            <>
+                                                                <span
+                                                                    className={`severity-level ${getSeverityClass(severity.level)}`}
+                                                                >
+                                                                    {severity.level || "Unknown"} severity
+                                                                </span>
+
+                                                                <p>{severity.explanation}</p>
+
+                                                                <strong>Assessment basis</strong>
+
+                                                                {severity.basis?.length > 0 ? (
+                                                                    <ul>
+                                                                        {severity.basis.map((item, severityIndex) => (
+                                                                            <li key={severityIndex}>
+                                                                                {item}
+                                                                            </li>
+                                                                        ))}
+                                                                    </ul>
+                                                                ) : (
+                                                                    <p>
+                                                                        Assessment basis not provided.
+                                                                    </p>
+                                                                )}
+
+                                                                <div className="day44-limitation">
+                                                                    <strong>Limitation</strong>
+                                                                    <p>{severity.limitation}</p>
+                                                                </div>
+                                                            </>
+                                                        ) : (
+                                                            <p>
+                                                                Severity assessment is not available for this finding.
+                                                            </p>
+                                                        )}
+                                                    </div>
+
+                                                    {/* =================================================
+                                                        DAY 44: PRACTICAL IMPACT
+                                                    ================================================= */}
+                                                    <div className="conflict-day44-panel">
+                                                        <h4>Practical impact</h4>
+
+                                                        {impact ? (
+                                                            <>
+                                                                <p>{impact.explanation}</p>
+
+                                                                <strong>
+                                                                    Potential consequences
+                                                                </strong>
+
+                                                                {impact.potential_consequences?.length > 0 ? (
+                                                                    <ul>
+                                                                        {impact.potential_consequences.map((item, impactIndex) => (
+                                                                            <li key={impactIndex}>
+                                                                                {item}
+                                                                            </li>
+                                                                        ))}
+                                                                    </ul>
+                                                                ) : (
+                                                                    <p>
+                                                                        No potential consequences were provided.
+                                                                    </p>
+                                                                )}
+
+                                                                <strong>
+                                                                    Supporting evidence IDs
+                                                                </strong>
+
+                                                                <p>
+                                                                    {impact.evidence_ids?.join(", ") ||
+                                                                        "Not provided"}
+                                                                </p>
+
+                                                                <div className="day44-limitation">
+                                                                    <strong>Limitation</strong>
+                                                                    <p>{impact.limitation}</p>
+                                                                </div>
+                                                            </>
+                                                        ) : (
+                                                            <p>
+                                                                Practical impact assessment is not available for this finding.
+                                                            </p>
+                                                        )}
+                                                    </div>
+
+                                                    {/* =================================================
+                                                        DAY 44: RESOLUTION RECOMMENDATION
+                                                    ================================================= */}
+                                                    <div className="conflict-day44-panel">
+                                                        <h4>Resolution recommendation</h4>
+
+                                                        {recommendation ? (
+                                                            <>
+                                                                <span className="recommendation-status">
+                                                                    {formatDecisionStatus(
+                                                                        recommendation.decision_status
+                                                                    )}
+                                                                </span>
+
+                                                                <p className="recommendation-notice">
+                                                                    Suggested review workflow — not an approved policy decision.
+                                                                </p>
+
+                                                                {recommendation.steps?.length > 0 ? (
+                                                                    <ol>
+                                                                        {recommendation.steps.map((step, stepIndex) => (
+                                                                            <li key={stepIndex}>
+                                                                                {step}
+                                                                            </li>
+                                                                        ))}
+                                                                    </ol>
+                                                                ) : (
+                                                                    <p>
+                                                                        No recommendation steps were provided.
+                                                                    </p>
+                                                                )}
+
+                                                                <strong>
+                                                                    Supporting evidence IDs
+                                                                </strong>
+
+                                                                <p>
+                                                                    {recommendation.evidence_ids?.join(", ") ||
+                                                                        "Not provided"}
+                                                                </p>
+
+                                                                <div className="day44-limitation">
+                                                                    <strong>Limitation</strong>
+                                                                    <p>{recommendation.limitation}</p>
+                                                                </div>
+                                                            </>
+                                                        ) : (
+                                                            <p>
+                                                                Resolution recommendation is not available for this finding.
                                                             </p>
                                                         )}
                                                     </div>

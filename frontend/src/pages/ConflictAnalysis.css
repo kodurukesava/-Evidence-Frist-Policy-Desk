@@ -282,3 +282,99 @@
         grid-template-columns: 1fr;
     }
 }
+
+
+/* ==================================================
+   DAY 44 - Severity, impact and resolution panels
+================================================== */
+
+.conflict-day44-panel {
+    margin-top: 18px;
+    padding: 18px;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    background: #ffffff;
+}
+
+.conflict-day44-panel h4 {
+    margin: 0 0 12px;
+    color: #0f172a;
+}
+
+.conflict-day44-panel p,
+.conflict-day44-panel li {
+    color: #475569;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.conflict-day44-panel ul,
+.conflict-day44-panel ol {
+    padding-left: 22px;
+}
+
+.conflict-day44-panel li {
+    margin-bottom: 7px;
+}
+
+.severity-level,
+.recommendation-status {
+    display: inline-block;
+    padding: 7px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.severity-low {
+    background: #f1f5f9;
+    color: #334155;
+}
+
+.severity-medium {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.severity-high {
+    background: #ffedd5;
+    color: #9a3412;
+}
+
+.severity-critical {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.severity-unknown {
+    background: #e2e8f0;
+    color: #334155;
+}
+
+.recommendation-status {
+    background: #e0f2fe;
+    color: #075985;
+}
+
+.recommendation-notice {
+    margin-top: 12px;
+    font-weight: 600;
+}
+
+.day44-limitation {
+    margin-top: 15px;
+    padding: 12px;
+    border: 1px solid #fed7aa;
+    border-radius: 7px;
+    background: #fff7ed;
+}
+
+.day44-limitation strong {
+    color: #9a3412;
+}
+
+.day44-limitation p {
+    margin-bottom: 0;
+    color: #7c2d12;
+}

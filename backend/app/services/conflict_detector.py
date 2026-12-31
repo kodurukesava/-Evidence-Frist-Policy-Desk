@@ -635,19 +635,52 @@ def detect_conflicts(evidence_items: list[dict]) -> dict:
                     "date_b": second_date["value"],
                     **explanation,
                 })
-
     # 4. Attach scope and confidence assessments.
 
     for conflict in potential_conflicts:
 
+        evidence_a = conflict["evidence_a"]
+        evidence_b = conflict["evidence_b"]
+
+        content_a = evidence_a["content"]
+        content_b = evidence_b["content"]
+
         conflict["scope_analysis"] = analyze_evidence_scope(
-            conflict["evidence_a"]["content"],
-            conflict["evidence_b"]["content"],
+            content_a,
+            content_b,
         )
 
         conflict["confidence_assessment"] = assess_conflict_confidence(
             topic_overlap=conflict["topic_overlap"],
             scope_analysis=conflict["scope_analysis"],
+        )
+
+        # 5. Assess potential operational severity.
+
+        conflict["severity_assessment"] = assess_conflict_severity(
+            conflict_type=conflict["conflict_type"],
+            scope_analysis=conflict["scope_analysis"],
+            content_a=content_a,
+            content_b=content_b,
+        )
+
+        # 6. Explain possible practical consequences.
+
+        conflict["practical_impact"] = build_practical_impact(
+            conflict_type=conflict["conflict_type"],
+            evidence_a=evidence_a,
+            evidence_b=evidence_b,
+        )
+
+        # 7. Provide evidence-grounded review recommendations.
+
+        conflict["resolution_recommendation"] = (
+            build_resolution_recommendation(
+                evidence_a=evidence_a,
+                evidence_b=evidence_b,
+                conflict_type=conflict["conflict_type"],
+                scope_analysis=conflict["scope_analysis"],
+            )
         )
 
     return {
@@ -823,4 +856,250 @@ def detect_agreements(evidence_items: list[dict]) -> dict:
     return {
         "agreement_count": len(potential_agreements),
         "agreements": potential_agreements,
+    }
+
+
+# ============================================================
+# DAY 44 - CONFLICT SEVERITY ASSESSMENT
+# ============================================================
+
+def assess_conflict_severity(
+    conflict_type: str,
+    scope_analysis: dict,
+    content_a: str,
+    content_b: str,
+) -> dict:
+    """
+    Estimate the potential operational impact of a conflict.
+
+    Severity is not the same as confidence and is not a
+    determination of legal or policy significance.
+    """
+
+    combined_text = normalize_text(content_a + " " + content_b)
+    scope = scope_analysis["assessment"]
+
+    high_impact_patterns = [
+        r"\bsafety\b",
+        r"\bsecurity\b",
+        r"\blegal\b",
+        r"\bregulatory\b",
+        r"\bcompliance\b",
+        r"\bpayroll\b",
+        r"\bpayment\b",
+        r"\bfinancial\b",
+        r"\bdata breach\b",
+        r"\bpersonal data\b",
+    ]
+
+    high_impact_terms = [
+        term for term in high_impact_patterns
+        if re.search(term, combined_text)
+    ]
+
+    basis = [
+        f"Conflict type: {conflict_type}",
+        f"Scope assessment: {scope}",
+    ]
+
+    if high_impact_terms:
+        basis.append(
+            "Potential high-impact indicators: "
+            + ", ".join(high_impact_terms)
+        )
+
+    if scope == "different_population":
+        level = "low"
+        explanation = (
+            "The passages refer to different populations. "
+            "The apparent disagreement may not affect the same "
+            "people or policy scope."
+        )
+
+    elif high_impact_terms and scope == "same_scope":
+        level = "critical"
+        explanation = (
+            "The passages share an identified scope and contain "
+            "terms associated with potentially serious safety, "
+            "security, legal, regulatory, compliance, or financial "
+            "consequences. Immediate authorized review is advisable."
+        )
+
+    elif conflict_type in {"obligation", "numeric", "date"}:
+        level = "high"
+        explanation = (
+            "The disagreement concerns an obligation, numerical "
+            "threshold, or date. Applying inconsistent instructions "
+            "could materially affect policy administration."
+        )
+
+    elif scope == "different_conditions":
+        level = "medium"
+        explanation = (
+            "The passages contain different conditions. "
+            "Clarifying when each condition applies may resolve "
+            "the apparent disagreement."
+        )
+
+    else:
+        level = "medium"
+        explanation = (
+            "The passages express opposing positions. "
+            "Inconsistent interpretation could lead to different "
+            "operational decisions."
+        )
+
+    return {
+        "level": level,
+        "explanation": explanation,
+        "basis": basis,
+        "limitation": (
+            "Severity is a rule-based screening assessment, "
+            "not a measured risk score or legal determination. "
+            "The detector cannot establish actual harm, likelihood, "
+            "or organizational impact from these passages alone."
+        ),
+    }
+
+
+# ============================================================
+# DAY 44 - PRACTICAL IMPACT EXPLANATION
+# ============================================================
+
+def build_practical_impact(
+    conflict_type: str,
+    evidence_a: dict,
+    evidence_b: dict,
+) -> dict:
+    """
+    Describe possible practical consequences without asserting
+    that those consequences have actually occurred.
+    """
+
+    impact_by_type = {
+        "permission": (
+            "People may receive inconsistent instructions about "
+            "whether an activity is permitted."
+        ),
+        "obligation": (
+            "People or administrators may receive conflicting "
+            "instructions about what action is required."
+        ),
+        "numeric": (
+            "Different numerical thresholds or entitlements may "
+            "lead to inconsistent calculations or decisions."
+        ),
+        "date": (
+            "Different dates may cause inconsistent deadline "
+            "interpretations or scheduling decisions."
+        ),
+    }
+
+    explanation = impact_by_type.get(
+        conflict_type,
+        "The passages may lead to inconsistent policy interpretation."
+    )
+
+    return {
+        "explanation": explanation,
+        "potential_consequences": [
+            "Inconsistent interpretation by different users or teams.",
+            "Different decisions based on which passage is consulted.",
+            "Additional review or clarification may be required.",
+        ],
+        "evidence_ids": [
+            evidence_a["evidence_id"],
+            evidence_b["evidence_id"],
+        ],
+        "limitation": (
+            "These are possible consequences inferred from the "
+            "detected difference. They are not confirmed incidents "
+            "or measured organizational impacts."
+        ),
+    }
+
+
+# ============================================================
+# DAY 44 - EVIDENCE-GROUNDED RESOLUTION RECOMMENDATION
+# ============================================================
+
+def build_resolution_recommendation(
+    evidence_a: dict,
+    evidence_b: dict,
+    conflict_type: str,
+    scope_analysis: dict,
+) -> dict:
+    """
+    Suggest a review process grounded in the two detected
+    evidence passages. Never choose a winning policy automatically.
+    """
+
+    evidence_id_a = evidence_a["evidence_id"]
+    evidence_id_b = evidence_b["evidence_id"]
+
+    steps = [
+        (
+            f"Review both original passages: {evidence_id_a} "
+            f"and {evidence_id_b}."
+        ),
+        (
+            "Verify each document's approval status, issuing "
+            "authority, and ownership with the responsible "
+            "policy administrator."
+        ),
+        (
+            "Check formally verified policy applicability and "
+            "effective dates in authoritative policy metadata. "
+            "Do not use upload or version-creation timestamps "
+            "as substitutes."
+        ),
+    ]
+
+    if scope_analysis["assessment"] != "same_scope":
+        steps.append(
+            "Ask the responsible policy owner to clarify whether "
+            "the passages apply to different populations or conditions."
+        )
+
+    if conflict_type == "date":
+        steps.append(
+            "Confirm what event or deadline each date refers to "
+            "before deciding whether the dates are contradictory."
+        )
+
+    elif conflict_type == "numeric":
+        steps.append(
+            "Verify the intended threshold, unit, calculation basis, "
+            "and applicability with the authorized policy owner."
+        )
+
+    else:
+        steps.append(
+            "Obtain an explicit clarification of the conflicting "
+            "permission or obligation from the authorized policy owner."
+        )
+
+    steps.extend([
+        (
+            "Record the authorized review outcome and its supporting "
+            "evidence before changing policy guidance."
+        ),
+        (
+            "Update or supersede conflicting policy text only after "
+            "formal approval by the responsible authority."
+        ),
+    ])
+
+    return {
+        "steps": steps,
+        "evidence_ids": [
+            evidence_id_a,
+            evidence_id_b,
+        ],
+        "decision_status": "requires_authorized_review",
+        "limitation": (
+            "This is a suggested review workflow, not an approved "
+            "resolution. It does not determine which document takes "
+            "precedence or authorize a policy change."
+        ),
     }

@@ -485,3 +485,89 @@ def test_scope_analysis_marks_unclear_population_as_uncertain():
     conflict = result["conflicts"][0]
 
     assert conflict["scope_analysis"]["assessment"] == "scope_uncertain"
+
+# ============================================================
+# DAY 44 - SEVERITY AND RESOLUTION TESTS
+# ============================================================
+
+def test_conflict_contains_severity_assessment():
+    evidence = [
+        make_evidence(
+            "DOC-40-SEG-1",
+            "Employees may work remotely on Fridays.",
+        ),
+        make_evidence(
+            "DOC-41-SEG-1",
+            "Employees may not work remotely on Fridays.",
+        ),
+    ]
+
+    result = detect_conflicts(evidence)
+    conflict = result["conflicts"][0]
+
+    assert "severity_assessment" in conflict
+    assert conflict["severity_assessment"]["level"] in [
+        "low", "medium", "high", "critical"
+    ]
+
+def test_conflict_contains_practical_impact():
+    evidence = [
+        make_evidence(
+            "DOC-42-SEG-1",
+            "Employees may claim travel expenses.",
+        ),
+        make_evidence(
+            "DOC-43-SEG-1",
+            "Employees may not claim travel expenses.",
+        ),
+    ]
+
+    result = detect_conflicts(evidence)
+    conflict = result["conflicts"][0]
+
+    assert "practical_impact" in conflict
+    assert conflict["practical_impact"]["explanation"]
+
+def test_conflict_contains_evidence_grounded_recommendation():
+    evidence = [
+        make_evidence(
+            "DOC-44-SEG-1",
+            "Employees may carry forward unused leave days.",
+        ),
+        make_evidence(
+            "DOC-45-SEG-1",
+            "Employees cannot carry forward unused leave days.",
+        ),
+    ]
+
+    result = detect_conflicts(evidence)
+    conflict = result["conflicts"][0]
+    recommendation = conflict["resolution_recommendation"]
+
+    assert recommendation["steps"]
+    assert "DOC-44-SEG-1" in recommendation["evidence_ids"]
+    assert "DOC-45-SEG-1" in recommendation["evidence_ids"]
+    assert recommendation["decision_status"] == "requires_authorized_review"
+
+def test_severity_and_confidence_are_separate_assessments():
+    evidence = [
+        make_evidence(
+            "DOC-46-SEG-1",
+            "Employees must submit expense reports within 30 days.",
+        ),
+        make_evidence(
+            "DOC-47-SEG-1",
+            "Employees must not submit expense reports within 30 days.",
+        ),
+    ]
+
+    result = detect_conflicts(evidence)
+    conflict = result["conflicts"][0]
+
+    severity = conflict["severity_assessment"]
+    confidence = conflict["confidence_assessment"]
+
+    assert severity["level"] in ["low", "medium", "high", "critical"]
+    assert confidence["level"] in ["low", "medium", "high"]
+    assert severity["explanation"]
+    assert confidence["explanation"]
